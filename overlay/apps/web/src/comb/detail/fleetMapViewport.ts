@@ -1,14 +1,12 @@
 import type { Bounds, Camera, Insets, MapNode, ViewportSize } from "./fleetMapTypes";
 
-export type { Bounds, Camera, CameraMode, Insets, ViewportSize } from "./fleetMapTypes";
-
 /** How far the eye is from the plane at z = 0. A smaller value deepens the perspective. */
-export const FOCAL_LENGTH = 640;
+const FOCAL_LENGTH = 640;
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 4.0;
-export const MAX_AUTO_FIT_SCALE = 1.25;
+const MAX_AUTO_FIT_SCALE = 1.25;
 export const MAX_TILT = 0.28;
-export const ANIMATION_MS = 220;
+const ANIMATION_MS = 220;
 
 const MIN_FIT_SCALE = 0.05;
 /** The least a fly-in to a node zooms to, enough for thread titles. */
@@ -142,7 +140,7 @@ function shiftInto(start: number, length: number, low: number, high: number): nu
   return start < low ? low - start : Math.min(0, high - start - length);
 }
 
-function projectRect(
+export function projectNodeRect(
   { x, y, z, radius }: DepthPoint,
   camera: Camera,
   viewport: ViewportSize,
@@ -161,7 +159,7 @@ export function revealCamera(
   insets: Insets,
 ): Camera | null {
   if (!hasArea(viewport)) return null;
-  const rect = projectRect(node, camera, viewport, insets);
+  const rect = projectNodeRect(node, camera, viewport, insets);
   const dx = shiftInto(rect.x, rect.width, insets.left, viewport.width - insets.right);
   const dy = shiftInto(rect.y, rect.height, insets.top, viewport.height - insets.bottom);
   if (Math.abs(dx) < VISIBLE_TOLERANCE && Math.abs(dy) < VISIBLE_TOLERANCE) return null;
@@ -177,15 +175,6 @@ export function focusNodeCamera(
 ): Camera {
   const scale = Math.min(MAX_ZOOM, zoomIn ? Math.max(currentScale, FOCUS_SCALE) : currentScale);
   return { x: node.x, y: node.y, scale, tiltX: 0, tiltY: 0 };
-}
-
-export function projectNodeRect(
-  node: MapNode,
-  camera: Camera,
-  viewport: ViewportSize,
-  insets: Insets,
-): Bounds {
-  return projectRect(node, camera, viewport, insets);
 }
 
 function mixCamera(from: Camera, to: Camera, progress: number): Camera {

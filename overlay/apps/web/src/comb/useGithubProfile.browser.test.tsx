@@ -7,6 +7,7 @@ import { type ProfileFileSource, useProfileFile } from "./useGithubProfile";
 const CHECKED_AT = "2026-12-30T18:00:00.000Z";
 const NOW = Date.parse(CHECKED_AT);
 const POLL_MS = 5 * 60_000;
+const RETRY_MS = 15_000;
 
 function fileOf(login: string): FleetFileRead {
   const contents = JSON.stringify({
@@ -108,6 +109,7 @@ async function openProfile(firstScope: string) {
     answer: (index: number, read: FleetFileRead) => act(() => reads[index]!.resolve(read)),
     refresh: () => act(() => screen.container.querySelector("button")!.click()),
     poll: () => act(() => void vi.advanceTimersByTime(POLL_MS)),
+    retry: () => act(() => void vi.advanceTimersByTime(RETRY_MS)),
     changeScope: (scope: string | null) => screen.rerender(profileIn(scope)),
     turnPage: (state: DocumentVisibilityState) => {
       visibility.mockReturnValue(state);
@@ -154,14 +156,14 @@ describe("useProfileFile", () => {
     expect(profile.reads).toHaveLength(4);
   });
 
-  it("keeps the last copy as stale through a failed read, and drops it with its file", async () => {
+  it("keeps the last copy as stale until a retry works, and drops it with its file", async () => {
     await using profile = await openProfile("/failures");
     await profile.answer(0, fileOf("kept"));
     await profile.poll();
     await profile.answer(1, FAILED);
     expect(profile.shown()).toBe("kept stale");
 
-    await profile.poll();
+    await profile.retry();
     await profile.answer(2, fileOf("recovered"));
     expect(profile.shown()).toBe("recovered");
 
@@ -169,7 +171,7 @@ describe("useProfileFile", () => {
     await profile.answer(3, { ok: true, file: { contents: "{", truncated: false } });
     expect(profile.shown()).toBe("recovered stale");
 
-    await profile.poll();
+    await profile.retry();
     await profile.answer(4, DELETED);
     expect(profile.shown()).toBe("missing");
     await profile.poll();

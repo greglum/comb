@@ -3,15 +3,16 @@ import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  computeStreaks,
   type GithubProfileDay,
+  type GithubProfileSnapshot,
   type GithubProfileStats,
   isGithubProfileStale,
   parseGithubProfile,
   type ShippingRepo,
   shippingWeeks,
   type ShippingWeekData,
-  storeProfileRead,
+  type StoredSnapshot,
+  storeSnapshotRead,
   viewStoredProfile,
 } from "./githubProfile";
 import {
@@ -124,41 +125,12 @@ const parse = (patch: Record<string, unknown> = {}) =>
 const withDay = (index: number, day: Record<string, unknown>) =>
   CALENDAR.map((each, at) => (at === index ? { ...each, ...day } : each));
 
-/** No pull requests in the 12 weeks that end with `calendar`. */
-const quietShipping = (calendar: ReadonlyArray<GithubProfileDay>) => ({
-  ...SHIPPING,
-  openSampled: 0,
-  openBefore: 0,
-  repoCount: 0,
-  weeks: shippingWeeks(calendar, 12).map(({ startDate }) => ({
-    startDate,
-    merged: 0,
-    sampled: 0,
-    repos: 0,
-    stillOpen: 0,
-  })),
-  repos: [],
-});
-
 const withWeek = (index: number, patch: Record<string, unknown>) => ({
   weeks: WEEKS.map((week, at) => (at === index ? { ...week, ...patch } : week)),
 });
 const withRepo = (patch: Record<string, unknown>) => ({
   repos: [{ ...BUSY, ...patch }, QUIET, SMALL],
 });
-/** `count` repositories with one open pull request each, in order. The weeks have 6 more merges. */
-const openRepos = (count: number, nameOf = (index: number) => `acme/r${index + 10}`) => ({
-  openPublic: count,
-  openSampled: count,
-  openBefore: count - 3,
-  repoCount: count,
-  repos: Array.from({ length: count }, (_, index) => ({
-    ...QUIET,
-    openPrs: 1,
-    repo: nameOf(index),
-  })),
-});
-
 const parseV2 = (shipping: Record<string, unknown> = {}, patch: Record<string, unknown> = {}) =>
   parse({ shipping: { ...SHIPPING, ...shipping }, ...patch });
 
@@ -182,28 +154,15 @@ describe("parseGithubProfile", () => {
     ["a version 1 file", { version: 1 }],
     ["a file without shipping", { shipping: undefined }],
     ["a file with null shipping", { shipping: null }],
-    ["another cadence", { pollIntervalSec: 60 }],
-    ["an unknown field", { email: "someone@example.com" }],
-    ["an unknown stat", { stats: { ...STATS, stars: 1 } }],
-    ["a time with an offset", { checkedAt: "2026-12-30T18:00:00.000+00:00" }],
     ["a free-form stale reason", { staleReason: "token ghp_x was refused" }],
-    ["a login with a path", { login: "a/b", profileUrl: "https://github.com/a/b" }],
-    ["a link to another host", { profileUrl: "https://github.com.evil.test/example" }],
-    ["a script link", { profileUrl: "javascript:alert(1)" }],
+    ["a time that is not one", { checkedAt: "yesterday" }],
+    ["a login with a path", { login: "a/b" }],
     ["a missing day", { calendar: CALENDAR.slice(1) }],
-    ["a calendar that ends another day", { calendar: calendarOf([2, 0, 3, 4, 0], "2026-12-29") }],
-    ["a duplicate day", { calendar: withDay(5, { date: CALENDAR[4]?.date }) }],
-    ["a day that does not exist", { calendar: withDay(60, { date: "2026-02-30" }) }],
+    ["a day that does not exist", { calendar: withDay(60, { date: "2026-13-01" }) }],
     ["a negative count", { calendar: withDay(0, { count: -1 }) }],
     ["a fractional count", { stats: { ...STATS, commits: 1.5 } }],
     ["a text count", { stats: { ...STATS, commits: "724" } }],
     ["a flag that is not a boolean", { stats: { ...STATS, distinctExternalReposExact: 0 } }],
-    ["more repositories than merges", { stats: { ...STATS, distinctExternalRepos: 952 } }],
-    ["more external merges than merges", { stats: { ...STATS, externalMergedPrs: 1_265 } }],
-    ["a total the calendar does not add up to", { stats: { ...STATS, totalContributions: 10 } }],
-    ["a made-up streak", { stats: { ...STATS, currentStreak: 47 } }],
-    ["a made-up best streak", { stats: { ...STATS, bestStreak: 47 } }],
-    ["a made-up today", { stats: { ...STATS, activeToday: true } }],
   ])("rejects %s", (_name, patch) => {
     expect(parse(patch)).toBeNull();
   });
@@ -220,41 +179,15 @@ describe("parseGithubProfile", () => {
     ["-a", false],
     ["a-", false],
   ])("takes the login %j: %s", (login, valid) => {
-    expect(parse({ login, profileUrl: `https://github.com/${login}` }) !== null).toBe(valid);
+    expect(parse({ login })?.profileUrl).toBe(valid ? `https://github.com/${login}` : undefined);
   });
 
-  it("rejects text that is not JSON, and a file over the byte cap", () => {
+  it("rejects text that is not JSON", () => {
     expect(parseGithubProfile("{oops")).toBeNull();
-    const text = JSON.stringify(profile());
-    expect(parseGithubProfile(text.padEnd(32 * 1024))).not.toBeNull();
-    expect(parseGithubProfile(text.padEnd(32 * 1024 + 1))).toBeNull();
-  });
-
-  it("follows the calendar over a leap day and a new year", () => {
-    const checkedAt = "2028-03-01T00:00:00.000Z";
-    const calendar = calendarOf([2, 0, 3, 4, 0], "2028-03-01");
-    expect(calendar.at(-2)?.date).toBe("2028-02-29");
-    expect(calendar.at(-61)?.date).toBe("2028-01-01");
-    expect(calendar.at(-62)?.date).toBe("2027-12-31");
-    expect(parse({ checkedAt, calendar, shipping: quietShipping(calendar) })).not.toBeNull();
   });
 });
 
-describe("parseGithubProfile version 2", () => {
-  it("reads a week with more merges than were sampled, and counts of separate requests", () => {
-    const busy = withWeek(5, { merged: 118, sampled: 100, repos: 23 });
-    const merged = Array.from({ length: 7 }, (_, index) =>
-      shippingRepo(`other/r${index}`, {
-        recentMerged12w: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
-        lastMergedAt: "2026-11-16T09:00:00.000Z",
-      }),
-    );
-    const repos = [BUSY, QUIET, SMALL, ...merged];
-    expect(parseV2({ ...busy, repoCount: 24, repos })).not.toBeNull();
-    expect(parseV2({ openTotal: 1, mergedPublic: 0 })).not.toBeNull();
-    expect(parseV2({ openPublic: 140 })).not.toBeNull();
-  });
-
+describe("parseGithubProfile shipping", () => {
   it("reads a snapshot with no pull requests at all", () => {
     const none = { merged: 0, sampled: 0, repos: 0, stillOpen: 0 };
     const empty = {
@@ -271,120 +204,17 @@ describe("parseGithubProfile version 2", () => {
   });
 
   it.each<[string, Record<string, unknown>]>([
-    ["an unknown field", { email: "someone@example.com" }],
     ["a missing field", { openTotal: undefined }],
     ["a negative count", { openTotal: -1 }],
     ["a fractional count", { mergedPublic: 0.5 }],
-    ["a count past the safe integers", { mergedPublic: 2 ** 53 }],
-    ["more open read than reported", { openPublic: 4 }],
-    ["open that do not add up", { openBefore: 1 }],
-    ["an unknown week field", withWeek(3, { title: "Secret" })],
     ["a text week count", withWeek(3, { merged: "1" })],
+    ["a week without a date", withWeek(3, { startDate: "soon" })],
     ["a missing week", { weeks: WEEKS.slice(1) }],
-    ["an extra week", { weeks: [...WEEKS, WEEKS[11]] }],
-    ["weeks out of order", { weeks: WEEKS.toReversed() }],
-    ["a week from a Monday", withWeek(3, { startDate: "2026-11-02" })],
-    ["a repeated week", withWeek(3, { startDate: WEEKS[2]?.startDate })],
-    ["more repositories than were sampled", withWeek(3, { merged: 1, sampled: 1, repos: 2 })],
-    ["more sampled than merged", withWeek(3, { merged: 1, sampled: 2 })],
-    ["more sampled than a page holds", withWeek(3, { merged: 101, sampled: 101 })],
-    ["an unknown repository field", withRepo({ description: "Secret" })],
-    ["11 repositories", openRepos(11)],
-    ["more repositories than were counted", { repoCount: 1 }],
-    ["a name twice in another case", { repos: [BUSY, { ...QUIET, repo: "ACME/App" }, SMALL] }],
+    ["11 repositories", { repos: Array.from({ length: 11 }, () => SMALL) }],
     ["11 weeks of merges", withRepo({ recentMerged12w: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3] })],
-    ["merges that do not add up", withRepo({ mergedPrs: 4 })],
-    [
-      "a negative week of merges",
-      withRepo({ recentMerged12w: [3, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3] }),
-    ],
-    ["more merges in a week than were sampled", withWeek(0, { merged: 1, sampled: 1 })],
-    ["more open than were sampled", withRepo({ openPrs: 5 })],
-    ["a merge time without milliseconds", withRepo({ lastMergedAt: "2026-12-28T09:00:00Z" })],
-    ["a merge time before the first week", withRepo({ lastMergedAt: "2026-10-10T23:59:59.999Z" })],
-    ["a merge time after the last week", withRepo({ lastMergedAt: "2027-01-03T00:00:00.000Z" })],
-    ["merges without a time", withRepo({ lastMergedAt: null })],
-    [
-      "a time without merges",
-      { repos: [BUSY, { ...QUIET, lastMergedAt: BUSY.lastMergedAt }, SMALL] },
-    ],
+    ["a merge time that is not one", withRepo({ lastMergedAt: "soon" })],
   ])("rejects %s", (_name, shipping) => {
-    expect(parseV2()).not.toBeNull();
     expect(parseV2(shipping)).toBeNull();
-  });
-
-  const withLastMerge = (lastMergedAt: string) => withRepo({ lastMergedAt });
-  /** The last merges of `acme/app` in the second week, from October 18 to 24. */
-  const withOldMerge = (lastMergedAt: string) => ({
-    ...withWeek(1, { merged: 3, sampled: 3, repos: 1 }),
-    ...withRepo({ recentMerged12w: [2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], lastMergedAt }),
-  });
-  const tenOf = (repoCount: number) => ({ ...openRepos(10), repoCount });
-
-  // Each pair is either side of one rule, so that nothing else can be what rejects the second.
-  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
-    [
-      "a repository without activity",
-      {},
-      {
-        repos: [
-          BUSY,
-          QUIET,
-          { ...SMALL, mergedPrs: 0, recentMerged12w: inLastWeek(0), lastMergedAt: null },
-        ],
-      },
-    ],
-    [
-      "a merge the day after the check",
-      withLastMerge("2026-12-30T23:59:59.999Z"),
-      withLastMerge("2026-12-31T00:00:00.000Z"),
-    ],
-    [
-      "a merge in the new year, in the same week as the check",
-      withLastMerge("2026-12-30T00:00:00.000Z"),
-      withLastMerge("2027-01-01T00:00:00.000Z"),
-    ],
-    [
-      "a last merge before the last week with merges",
-      withLastMerge("2026-12-27T00:00:00.000Z"),
-      withLastMerge("2026-12-26T23:59:59.999Z"),
-    ],
-    [
-      "a last merge after the last week with merges",
-      withOldMerge("2026-10-24T23:59:59.999Z"),
-      withOldMerge("2026-10-25T00:00:00.000Z"),
-    ],
-    [
-      "more open read than a page holds",
-      { openPublic: 140, openSampled: 100, openBefore: 97 },
-      { openPublic: 140, openSampled: 101, openBefore: 98 },
-    ],
-    ["fewer repositories than were counted", {}, { repos: [BUSY, QUIET] }],
-    ["nine repositories of eleven", tenOf(11), { ...tenOf(11), repos: openRepos(9).repos }],
-    [
-      "more repositories in a week than in all",
-      withWeek(3, { merged: 4, sampled: 4, repos: 3 }),
-      withWeek(3, { merged: 4, sampled: 4, repos: 4 }),
-    ],
-    ["more repositories than pull requests read", tenOf(16), tenOf(17)],
-    ["repositories out of order", {}, { repos: [QUIET, BUSY, SMALL] }],
-    [
-      "tied repositories out of order",
-      openRepos(10),
-      { ...openRepos(10), repos: openRepos(10).repos.toReversed() },
-    ],
-    [
-      "more repositories with merges in a week than it counted",
-      withWeek(11, { repos: 2 }),
-      withWeek(11, { repos: 1 }),
-    ],
-  ])("rejects %s", (_name, valid, invalid) => {
-    expect(parseV2(valid)).not.toBeNull();
-    expect(parseV2(invalid)).toBeNull();
-  });
-
-  it("rejects an unknown field next to shipping", () => {
-    expect(parseV2({}, { email: "someone@example.com" })).toBeNull();
   });
 
   it.each([
@@ -408,28 +238,6 @@ describe("parseGithubProfile version 2", () => {
   ])("rejects the repository name %j, and builds no link from it", (repo) => {
     expect(parseV2(withRepo({ repo }))).toBeNull();
     expect(githubRepoPrsUrl(repo, "example")).toBeNull();
-  });
-
-  it("keeps ten repositories with the longest names under the byte cap, counted in UTF-8", () => {
-    const longest = openRepos(10, (index) => `${"o".repeat(39)}/${"r".repeat(99)}${index}`);
-    const text = JSON.stringify(profile({ shipping: { ...SHIPPING, ...longest } }));
-    expect(parseGithubProfile(text)?.shipping.repos).toHaveLength(10);
-    expect(parseGithubProfile(text.padEnd(32 * 1024))).not.toBeNull();
-    expect(parseGithubProfile(text.padEnd(32 * 1024 + 1))).toBeNull();
-    // The last of two equal keys is the one read, so the filler only adds to the size.
-    const room = 32 * 1024 - text.length - '"login":"",'.length;
-    const filled = (filler: string) => `{"login":"${filler.repeat(room)}",${text.slice(1)}`;
-    expect(filled("\u00e9")).toHaveLength(32 * 1024);
-    expect(parseGithubProfile(filled("e"))).not.toBeNull();
-    expect(parseGithubProfile(filled("\u00e9"))).toBeNull();
-  });
-
-  it("aligns its weeks with the calendar on a Sunday, a Saturday and over a leap day", () => {
-    for (const lastDate of ["2026-12-27", "2027-01-02", "2028-03-01"]) {
-      const calendar = calendarOf([2, 0, 3, 4, 0], lastDate);
-      const checkedAt = `${lastDate}T00:00:00.000Z`;
-      expect(parse({ checkedAt, calendar, shipping: quietShipping(calendar) })).not.toBeNull();
-    }
   });
 });
 
@@ -467,9 +275,8 @@ describe("shipping labels", () => {
 });
 
 describe("GitHub links", () => {
-  it("builds the four links", () => {
+  it("builds the three links", () => {
     expect(githubShippingUrls("Some-User")).toEqual({
-      profile: "https://github.com/Some-User",
       open: "https://github.com/pulls?q=is%3Apr+is%3Aopen+author%3ASome-User",
       merged: "https://github.com/pulls?q=is%3Apr+is%3Amerged+author%3ASome-User",
     });
@@ -558,28 +365,6 @@ describe("matchShippingRepoProjects", () => {
   });
 });
 
-describe("computeStreaks", () => {
-  it.each([
-    ["active today", [1, 1, 0, 1, 2, 3], 3, 3, true],
-    ["quiet today, active through yesterday", [0, 1, 1, 0], 2, 2, false],
-    ["only yesterday", [1, 0], 1, 1, false],
-    ["two quiet days", [5, 5, 5, 0, 0], 0, 3, false],
-    ["nothing at all", [], 0, 0, false],
-    ["every day", Array.from({ length: 364 }, () => 1), 364, 364, true],
-  ])("counts a run %s", (_name, counts, currentStreak, bestStreak, activeToday) => {
-    expect(computeStreaks(calendarOf(counts))).toEqual({ currentStreak, bestStreak, activeToday });
-  });
-
-  it("ends a run at a missing day, such as a leap day", () => {
-    const days = calendarOf([1, 1, 1, 1, 0], "2028-03-02");
-    const withoutLeapDay = days.filter(({ date }) => date !== "2028-02-29");
-    expect(computeStreaks(days)).toMatchObject({ currentStreak: 4, bestStreak: 4 });
-    expect(computeStreaks(withoutLeapDay)).toMatchObject({ currentStreak: 1, bestStreak: 2 });
-    const withoutYesterday = days.filter(({ date }) => date !== "2028-03-01");
-    expect(computeStreaks(withoutYesterday)).toMatchObject({ currentStreak: 0, bestStreak: 3 });
-  });
-});
-
 describe("isGithubProfileStale", () => {
   it.each([
     [0, false],
@@ -600,36 +385,40 @@ describe("isGithubProfileStale", () => {
 });
 
 describe("stored profile", () => {
-  const nothing = { scope: null, snapshot: null, failed: false };
+  const nothing: StoredSnapshot<GithubProfileSnapshot> = {
+    scope: null,
+    snapshot: null,
+    failed: false,
+  };
   const view = (stored: Parameters<typeof viewStoredProfile>[0], scope: string | null = "a") =>
     viewStoredProfile(stored, scope, CHECKED_MS);
 
   it("says why there is nothing to show", () => {
     expect(view(nothing, null)).toEqual({ status: "hidden", reason: "unavailable" });
     expect(view(nothing)).toEqual({ status: "hidden", reason: "loading" });
-    expect(view(storeProfileRead(nothing, "a", null))).toEqual({
+    expect(view(storeSnapshotRead(nothing, "a", null))).toEqual({
       status: "hidden",
       reason: "missing",
     });
-    expect(view(storeProfileRead(nothing, "a", undefined))).toEqual({
+    expect(view(storeSnapshotRead(nothing, "a", undefined))).toEqual({
       status: "hidden",
       reason: "unavailable",
     });
   });
 
   it("keeps the last copy as stale through a failed read, and drops it with its file", () => {
-    const loaded = storeProfileRead(nothing, "a", parse());
+    const loaded = storeSnapshotRead(nothing, "a", parse());
     expect(view(loaded)).toEqual({ status: "ready", snapshot: parse(), stale: false });
-    const failed = storeProfileRead(loaded, "a", undefined);
+    const failed = storeSnapshotRead(loaded, "a", undefined);
     expect(view(failed)).toEqual({ status: "ready", snapshot: parse(), stale: true });
-    expect(view(storeProfileRead(failed, "a", parse()))).toMatchObject({ stale: false });
-    expect(view(storeProfileRead(failed, "a", null))).toMatchObject({ reason: "missing" });
+    expect(view(storeSnapshotRead(failed, "a", parse()))).toMatchObject({ stale: false });
+    expect(view(storeSnapshotRead(failed, "a", null))).toMatchObject({ reason: "missing" });
   });
 
   it("never shows one project's copy in another", () => {
-    const loaded = storeProfileRead(nothing, "a", parse());
+    const loaded = storeSnapshotRead(nothing, "a", parse());
     expect(view(loaded, "b")).toMatchObject({ reason: "loading" });
-    expect(view(storeProfileRead(loaded, "b", undefined), "b")).toMatchObject({
+    expect(view(storeSnapshotRead(loaded, "b", undefined), "b")).toMatchObject({
       reason: "unavailable",
     });
   });

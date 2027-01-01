@@ -70,6 +70,8 @@ export interface FleetMapGithubSignals {
 export interface FleetMapFilters {
   readonly scope: FleetMapScope;
   readonly contextKeys?: ReadonlySet<string>;
+  /** A thread that stays as context, whatever the other filters say. */
+  readonly keptKey?: string | undefined;
   readonly providerKey: string | null;
   readonly accountKey: string | null;
   readonly modelKey: string | null;
@@ -144,7 +146,6 @@ export interface MapCluster {
   readonly colorKey: string;
   readonly count: number;
   readonly memberIds: readonly string[];
-  readonly bounds: Bounds;
   readonly centerX: number;
   readonly centerY: number;
   readonly radius: number;
@@ -158,7 +159,6 @@ export interface MapScene {
   readonly byId: ReadonlyMap<string, MapNode>;
   readonly clusterById: ReadonlyMap<string, MapCluster>;
   readonly matching: number;
-  readonly bounds: Bounds;
   readonly signature: string;
 }
 

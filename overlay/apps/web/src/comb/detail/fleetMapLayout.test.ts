@@ -8,7 +8,6 @@ import {
   connectedNeighbors,
   hashString,
   searchMapNodes,
-  visibleBounds,
   visibleNodeIds,
 } from "./fleetMapGraph";
 import { buildConstellationScene } from "./fleetMapLayout";
@@ -166,12 +165,8 @@ describe("buildConstellationScene layout", () => {
       const scene = sceneOf(threads, { mode, scope: "all" });
       expect(scene.nodes.filter(({ kind }) => kind === "thread")).toHaveLength(threads.length);
       expect(overlapping(scene)).toEqual([]);
-      for (const { x, y, radius } of scene.nodes) {
+      for (const { x, y } of scene.nodes) {
         expect([x, y].every(Number.isFinite)).toBe(true);
-        expect(x - radius).toBeGreaterThan(scene.bounds.x);
-        expect(y - radius).toBeGreaterThan(scene.bounds.y);
-        expect(x + radius).toBeLessThan(scene.bounds.x + scene.bounds.width);
-        expect(y + radius).toBeLessThan(scene.bounds.y + scene.bounds.height);
       }
       for (const { memberIds, centerX, centerY, radius } of scene.clusters) {
         for (const id of memberIds) {
@@ -187,7 +182,6 @@ describe("buildConstellationScene layout", () => {
     for (const mode of ["accounts", "projects"] as const) {
       const scene = sceneOf([], { mode });
       expect(scene).toMatchObject({ mode, nodes: [], edges: [], clusters: [], matching: 0 });
-      expect(scene.bounds).toEqual({ x: 0, y: 0, width: 0, height: 0 });
     }
   });
 
@@ -424,6 +418,10 @@ describe("buildConstellationScene cache", () => {
     expect(nodeOf(renamed, `account:${PRO.key}`).label).toBe("Renamed");
     expect(sceneOf(threads, { accounts })).not.toBe(scene);
     expect(sceneOf(threads, { scope: "all", accounts, mode: "projects" }).mode).toBe("projects");
+    const idle = `account:${PRO.key}`;
+    const dated = sceneOf(threads, { scope: "all", accounts, contextKeys: new Set() });
+    expect(dated.byId.has(idle)).toBe(false);
+    expect(build(threads).byId.has(idle)).toBe(true);
   });
 });
 
@@ -578,9 +576,6 @@ describe("fleet map graph", () => {
       "thread:root",
       "thread:sibling",
     ]);
-    expect(visibleBounds(scene, visibleNodeIds(scene, new Set()))).toEqual(scene.bounds);
-    expect(visibleBounds(scene, both).width).toBeLessThan(scene.bounds.width);
-    expect(visibleBounds(scene, new Set())).toEqual({ x: 0, y: 0, width: 0, height: 0 });
   });
 
   it("ranks titles before other facts, with hubs first among equals", () => {

@@ -20,7 +20,6 @@ export interface ComposerKeyState {
   readonly selectionEnd: number;
   /** What `visibleGhostText` returned for the ghost on screen. */
   readonly ghostText: string | null;
-  readonly popoverOpen: boolean;
 }
 
 export interface GhostState {
@@ -52,7 +51,6 @@ export function resolveComposerKeyAction(
     case "Tab":
     case "ArrowRight":
       return !modified &&
-        !state.popoverOpen &&
         state.ghostText !== null &&
         state.text.length === 0 &&
         state.selectionStart === 0 &&
@@ -60,9 +58,7 @@ export function resolveComposerKeyAction(
         ? "accept-ghost"
         : "ignore";
     case "Escape":
-      if (state.popoverOpen) return "ignore";
-      if (state.ghostText !== null) return "dismiss-ghost";
-      return "blur-to-pane";
+      return state.ghostText !== null ? "dismiss-ghost" : "blur-to-pane";
     case "Enter":
       if (event.shiftKey) return "ignore";
       if (event.repeat) return "consume";

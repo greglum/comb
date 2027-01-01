@@ -29,7 +29,7 @@ const DISALLOWED_PLACEHOLDER_SLUGS: ReadonlySet<string> = new Set(["auto", "defa
 const repoEnv = import.meta.env as {
   readonly VITE_T3_COMB_REPO?: string;
 };
-export const COMB_REPO_PATH = repoEnv.VITE_T3_COMB_REPO?.trim() || null;
+const COMB_REPO_PATH = repoEnv.VITE_T3_COMB_REPO?.trim() || null;
 
 /** The slice of server config Comb provider resolution reads; never includes live telemetry. */
 export interface FleetServerConfig {
@@ -101,7 +101,7 @@ function isAllowedProviderModelOption(
   return isAllowedCombModelSlug(driverKind, option.slug);
 }
 
-export function resolveProviderModels(
+function resolveProviderModels(
   entry: ProviderInstanceEntry,
   unifiedSettings: UnifiedSettings,
 ): ReadonlyArray<FleetModelOption> {

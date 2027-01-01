@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- a personal overlay, in English only */
 import { NO_PROJECT_LABEL, STATE_LABELS } from "./labels";
-import { parseQuery, QUERY_PREFIXES, searchable, STATE_ALIASES, type ParsedQuery } from "./query";
+import { facetMatches, parseQuery, queriedStates, searchable } from "./query";
 import { applyLockedOrder, rankFirst, type CombGlobalSearchInput } from "./search/rank";
 import {
   PINNED_GROUP_KEY,
@@ -23,8 +23,6 @@ import {
   type FleetPulseProject,
 } from "./types";
 
-export { parseQuery, QUERY_PREFIXES, searchable, STATE_ALIASES, type ParsedQuery };
-
 export const QUEUE_GROUPS = [
   "state",
   "project",
@@ -40,12 +38,15 @@ export const nextQuickGroupBy = (current: CombDimension): "state" | "project" =>
 export const isPinnedGroup = (group: CombGroup): boolean =>
   group.kind === "pinned" || group.key === PINNED_GROUP_KEY;
 
-export function effectiveCut(cut: CombCut): CombCut {
-  if (cut.groupBy[0] === "agent" && !cut.includeSubagents) {
-    return { ...cut, includeSubagents: true };
-  }
-  return cut;
-}
+const familyFilters = (cut: CombCut) =>
+  cut.filters.filter(({ dimension, keys }) => dimension === "agent" && keys.length > 0);
+
+/** Without its subagents no thread has a family, so Family always shows them. */
+export const alwaysShowsSubagents = (cut: CombCut): boolean =>
+  cut.groupBy[0] === "agent" || familyFilters(cut).length > 0;
+
+export const effectiveCut = (cut: CombCut): CombCut =>
+  !cut.includeSubagents && alwaysShowsSubagents(cut) ? { ...cut, includeSubagents: true } : cut;
 
 const BASE_CUT = {
   filters: [],
@@ -115,7 +116,7 @@ export interface CombFacetContext {
   readonly now: number;
   /** Titles by thread key, including threads the cut leaves out. */
   readonly titles: ReadonlyMap<string, string>;
-  /** Root keys of the families with more than one thread that the cut can show. */
+  /** Root keys of the families the cut filters by, and of those it shows more than one thread of. */
   readonly families: ReadonlySet<string>;
 }
 
@@ -142,7 +143,10 @@ export function combFacetContext(input: {
       sizes.set(thread.rootKey, (sizes.get(thread.rootKey) ?? 0) + 1);
     }
   }
-  const families = new Set([...sizes].filter(([, size]) => size > 1).map(([key]) => key));
+  const families = new Set([
+    ...[...sizes].filter(([, size]) => size > 1).map(([key]) => key),
+    ...familyFilters(cut).flatMap(({ keys }) => keys),
+  ]);
   return { now: input.now, titles, families };
 }
 
@@ -400,10 +404,7 @@ function matchesQueryTokens(
     if (needles.length === 0) continue;
     const facets = facetsOf(thread, dimension, context);
     const matched = needles.some((needle) =>
-      facets.some(
-        (facet) =>
-          searchable(facet.label).includes(needle) || searchable(facet.key).includes(needle),
-      ),
+      facets.some((facet) => facetMatches(dimension, facet, needle)),
     );
     if (!matched) return false;
   }
@@ -425,29 +426,6 @@ function matchesWords(thread: CombThread, words: ReadonlyArray<string>): boolean
     ].join("\n"),
   );
   return words.every((word) => text.includes(word));
-}
-
-const normalizeState = (value: string) => searchable(value).replace(/[\s_-]+/gu, "");
-
-/**
- * The states `state:` tokens ask for, matching a whole name first and then the start of one.
- * Null when there are none. A value that names no state asks for none, so it matches nothing.
- */
-export function queriedStates(values: ReadonlyArray<string>): ReadonlySet<CombState> | null {
-  const needles = values.map(normalizeState).filter(Boolean);
-  if (needles.length === 0) return null;
-  const wanted = new Set<CombState>();
-  for (const needle of needles) {
-    const exact = STATE_ALIASES.get(needle);
-    if (exact !== undefined) {
-      wanted.add(exact);
-      continue;
-    }
-    for (const [alias, state] of STATE_ALIASES) {
-      if (alias.startsWith(needle)) wanted.add(state);
-    }
-  }
-  return wanted;
 }
 
 interface SliceViewInput {

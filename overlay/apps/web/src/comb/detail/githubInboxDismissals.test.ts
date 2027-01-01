@@ -13,7 +13,7 @@ const KEY = "t3comb:github-inbox-dismissed:v1";
 const REJECTED_KEY = `${KEY}:rejected`;
 const AT = "2026-12-30T11:59:00Z";
 const LATER = "2026-12-30T12:00:00Z";
-const NONE = decodeGithubInboxDismissals(null).dismissals;
+const NONE = decodeGithubInboxDismissals(null).value;
 
 const item = (id: string, updatedAt = AT) => ({ id, updatedAt });
 const hiding = (...items: ReadonlyArray<ReturnType<typeof item>>): GithubInboxDismissals =>
@@ -39,7 +39,7 @@ describe("decodeGithubInboxDismissals", () => {
     ["text", "nope", {}, false],
   ])("reads %s", (_name, raw, items, complete) => {
     expect(decodeGithubInboxDismissals(raw)).toEqual({
-      dismissals: { version: 1, items },
+      value: { version: 1, items },
       complete,
     });
   });
@@ -48,7 +48,7 @@ describe("decodeGithubInboxDismissals", () => {
     const entries = [item("old"), ...numbered(200, LATER)].map(
       ({ id, updatedAt }) => [id, updatedAt] as const,
     );
-    const { dismissals, complete } = decodeGithubInboxDismissals({
+    const { value: dismissals, complete } = decodeGithubInboxDismissals({
       version: 1,
       items: Object.fromEntries(entries),
     });
@@ -99,7 +99,7 @@ describe("dismissals", () => {
     for (const order of [items, items.toReversed()]) {
       const entries = order.map(({ id, updatedAt }) => [id, updatedAt] as const);
       const raw = { version: 1, items: Object.fromEntries(entries) };
-      expect(idsOf(decodeGithubInboxDismissals(raw).dismissals)).toEqual(kept);
+      expect(idsOf(decodeGithubInboxDismissals(raw).value)).toEqual(kept);
     }
     expect(idsOf(hiding(...items))).toEqual(kept);
   });
@@ -109,7 +109,7 @@ describe("dismissals", () => {
     (id) => {
       expect(isDismissedInboxItem(NONE, item(id))).toBe(false);
       const stored = JSON.parse(JSON.stringify(hiding(item(id), item("1"))));
-      const { dismissals, complete } = decodeGithubInboxDismissals(stored);
+      const { value: dismissals, complete } = decodeGithubInboxDismissals(stored);
       expect(complete).toBe(true);
       expect(idsOf(dismissals)).toEqual(["1", id].toSorted());
       expect(isDismissedInboxItem(dismissals, item(id))).toBe(true);

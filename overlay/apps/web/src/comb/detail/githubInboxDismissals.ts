@@ -1,10 +1,4 @@
-import * as Schema from "effect/Schema";
-
-import {
-  readLocalStorageValue,
-  useLocalStorage,
-  writeLocalStorageValue,
-} from "../../hooks/useLocalStorage";
+import { createVersionedStorage, isRecord } from "./versionedStorage";
 
 /** The `updatedAt` each hidden notification had, by notification ID. */
 export interface GithubInboxDismissals {
@@ -21,14 +15,8 @@ const SCHEMA_VERSION = 1;
 const MAX_DISMISSALS = 200;
 const NO_DISMISSALS: GithubInboxDismissals = { version: SCHEMA_VERSION, items: {} };
 
-const STORAGE_KEY = "t3comb:github-inbox-dismissed:v1";
-const REJECTED_STORAGE_KEY = `${STORAGE_KEY}:rejected`;
-
 /** As loose as the inbox parser, so every item it lets through can be hidden. */
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/u;
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isValidEntry = (entry: [string, unknown]): entry is [string, string] => {
   const [id, updatedAt] = entry;
@@ -39,10 +27,6 @@ const isValidEntry = (entry: [string, unknown]): entry is [string, string] => {
     !Number.isNaN(Date.parse(updatedAt))
   );
 };
-
-/** Written by a later build of Comb, whose dismissals this one would lose by saving over them. */
-const isNewerSchema = (raw: unknown): boolean =>
-  isRecord(raw) && typeof raw.version === "number" && raw.version > SCHEMA_VERSION;
 
 /** Newest first; at the same time the higher ID counts as newer, so the result is always the same. */
 function compareNewestFirst(
@@ -64,19 +48,18 @@ const fromEntries = (entries: ReadonlyArray<readonly [string, string]>): GithubI
   ),
 });
 
-/** Never fails: what cannot be used is left out, and `complete` says so. */
 export function decodeGithubInboxDismissals(raw: unknown): {
-  readonly dismissals: GithubInboxDismissals;
+  readonly value: GithubInboxDismissals;
   readonly complete: boolean;
 } {
-  if (raw === null) return { dismissals: NO_DISMISSALS, complete: true };
+  if (raw === null) return { value: NO_DISMISSALS, complete: true };
   if (!isRecord(raw) || raw.version !== SCHEMA_VERSION || !isRecord(raw.items)) {
-    return { dismissals: NO_DISMISSALS, complete: false };
+    return { value: NO_DISMISSALS, complete: false };
   }
   const stored = Object.entries(raw.items);
   const valid = stored.filter(isValidEntry);
   return {
-    dismissals: fromEntries(valid),
+    value: fromEntries(valid),
     complete:
       valid.length === stored.length &&
       valid.length <= MAX_DISMISSALS &&
@@ -113,33 +96,13 @@ export function restoreInboxItem(
   return fromEntries(Object.entries(dismissals.items).filter(([each]) => each !== id));
 }
 
-/** Copies a stored value that is about to lose something. False when no copy could be made. */
-function keepRejected(): boolean {
-  try {
-    const text = window.localStorage.getItem(STORAGE_KEY);
-    if (text !== null) window.localStorage.setItem(REJECTED_STORAGE_KEY, text);
-    return true;
-  } catch (error) {
-    console.error("[COMB] Could not keep the unreadable inbox dismissals.", error);
-    return false;
-  }
-}
+const storage = createVersionedStorage({
+  key: "t3comb:github-inbox-dismissed:v1",
+  version: SCHEMA_VERSION,
+  decode: decodeGithubInboxDismissals,
+});
 
-/** The only way dismissals are written, always from the latest stored ones. */
-export function updateGithubInboxDismissals(
-  change: (dismissals: GithubInboxDismissals) => GithubInboxDismissals,
-): void {
-  const raw = readLocalStorageValue<unknown, unknown>(STORAGE_KEY, null, Schema.Unknown);
-  if (isNewerSchema(raw)) return;
-  const { dismissals, complete } = decodeGithubInboxDismissals(raw);
-  const next = change(dismissals);
-  if (next === dismissals) return;
-  // Null is an empty key, or text that is not even JSON.
-  if ((!complete || raw === null) && !keepRejected()) return;
-  writeLocalStorageValue<unknown, unknown>(STORAGE_KEY, next, null, Schema.Unknown, {
-    keepRejected: true,
-  });
-}
+export const updateGithubInboxDismissals = storage.update;
 
 const dismissStoredItem = (item: DismissibleItem): void =>
   updateGithubInboxDismissals((dismissals) => dismissInboxItem(dismissals, item));
@@ -156,10 +119,9 @@ export interface GithubInboxDismissalsState {
 }
 
 export function useGithubInboxDismissals(): GithubInboxDismissalsState {
-  const [raw] = useLocalStorage<unknown, unknown>(STORAGE_KEY, null, Schema.Unknown);
-  const { dismissals } = decodeGithubInboxDismissals(raw);
+  const { value: dismissals, locked } = storage.useStored();
   return {
-    locked: isNewerSchema(raw),
+    locked,
     isHidden: (item) => isDismissedInboxItem(dismissals, item),
     dismiss: dismissStoredItem,
     restore: restoreStoredItem,

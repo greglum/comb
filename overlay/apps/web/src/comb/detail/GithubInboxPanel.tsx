@@ -50,12 +50,12 @@ import {
   GITHUB_NOTIFICATIONS_URL,
   type GithubInboxItem,
   type GithubInboxKind,
+  githubRepoOf,
   type InboxMatch,
   isDirectInboxItem,
   isEmphasizedInboxReason,
   isRoutineInboxReason,
   reasonLabel,
-  verifiedGithubRepo,
 } from "./githubInbox";
 import { useGithubInboxDismissals } from "./githubInboxDismissals";
 import type { InboxDraftRequest, InboxDraftResult } from "./CombHomeComposer";
@@ -226,7 +226,7 @@ function TriageMenu({
     if (
       current === undefined ||
       current.archivedAt != null ||
-      verifiedGithubRepo(current)?.toLowerCase() !== repo.toLowerCase()
+      githubRepoOf(current)?.toLowerCase() !== repo.toLowerCase()
     ) {
       setProblem(DRAFT_PROBLEM.unavailable);
       return;

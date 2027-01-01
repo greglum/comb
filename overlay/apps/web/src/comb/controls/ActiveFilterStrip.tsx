@@ -8,6 +8,7 @@ import { textDirection } from "../../textDirection";
 import { DIMENSION_LABELS, STATE_LABELS } from "../labels";
 import { facetProvider, type CombData } from "../host";
 import { CombFacetIcon, StateMark } from "../marks";
+import { outlineFocusTarget } from "../outline/outlineFocusTarget";
 import type { CombFilter, LiveState } from "../types";
 import { formatFilterChip, type FacetIndex } from "./queueSuggestions";
 
@@ -43,6 +44,12 @@ export function ActiveFilterStrip({
     <div
       role="group"
       aria-label="Active filters"
+      // The pressed button leaves with its filter, and would take the keyboard focus with it.
+      onClick={({ currentTarget }) => {
+        if (currentTarget.contains(document.activeElement)) {
+          outlineFocusTarget()?.focus({ preventScroll: true });
+        }
+      }}
       className="flex flex-wrap items-center gap-1 px-3 pb-1.5"
     >
       {state !== null ? (

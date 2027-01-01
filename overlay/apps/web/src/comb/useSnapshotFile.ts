@@ -15,6 +15,8 @@ import { resolveCombProject } from "./fleetProviders";
 import type { CombData } from "./host";
 
 const FILE_READ_TIMEOUT_MS = 1_500;
+/** Sooner than a poll, since a read often fails only while the app starts or reconnects. */
+const RETRY_INTERVAL_MS = 15_000;
 
 export interface FleetFileRead {
   readonly ok: boolean;
@@ -131,21 +133,29 @@ export function useSnapshotFile<T>(
   useEffect(() => {
     if (scope === null || !active) return;
     let timer: ReturnType<typeof setInterval> | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const loadOrRetry = async () => {
+      clearTimeout(retry);
+      // A read that was cancelled does not count as failed, so nothing is retried while hidden.
+      if (!(await load())) retry = setTimeout(() => void loadOrRetry(), RETRY_INTERVAL_MS);
+    };
     const loadAndPoll = () => {
       clearInterval(timer);
+      clearTimeout(retry);
       if (document.visibilityState !== "visible") {
         requestRef.current?.abort();
         requestRef.current = null;
         return;
       }
-      void load();
-      timer = setInterval(() => void load(), pollIntervalMs);
+      void loadOrRetry();
+      timer = setInterval(() => void loadOrRetry(), pollIntervalMs);
     };
     loadAndPoll();
     document.addEventListener("visibilitychange", loadAndPoll);
     return () => {
       document.removeEventListener("visibilitychange", loadAndPoll);
       clearInterval(timer);
+      clearTimeout(retry);
       requestRef.current?.abort();
       requestRef.current = null;
     };

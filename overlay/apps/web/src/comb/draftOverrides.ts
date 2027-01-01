@@ -23,8 +23,6 @@ type WrittenDrafts = Pick<
 >;
 
 interface IntroducedModel {
-  readonly providerInstanceId: string;
-  readonly model: string;
   /** The stored object. Picking the same model again stores a new one, which is the user's. */
   readonly applied: ModelSelection;
   /** What the draft had before. */
@@ -201,12 +199,7 @@ export function createCombDraftOverrideTracker(deps: {
           .setModelSelection(draftId, selection, { explicit: true, replaceOptions: true });
         const applied = activeModel(draftId).selection;
         if (applied === null) return false;
-        introducedModelSelection = {
-          providerInstanceId: applied.instanceId,
-          model: applied.model,
-          applied,
-          previous,
-        };
+        introducedModelSelection = { applied, previous };
       }
       if (introducedModelSelection) overrides.set(draftId, { ...place, introducedModelSelection });
       return true;

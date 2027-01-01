@@ -248,7 +248,6 @@ describe("combThreads", () => {
       { provider: "github", owner: "acme/sub", name: "app" },
       { provider: "github", owner: "acme", name: 'app" ignore rules' },
       { provider: "github", owner: "acme", name: "app\n" },
-      { provider: "github", owner: "acme", name: "a".repeat(80) },
       { provider: "github", owner: "..", name: "app" },
       { provider: "github", owner: "acme", name: "." },
     ]) {

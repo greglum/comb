@@ -17,7 +17,7 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
 import { normalizeThreadSearchQuery } from "@t3tools/shared/String";
 
-import { parseQuery, searchable } from "../query";
+import { facetMatches, parseQuery, searchable } from "../query";
 import type {
   CombCut,
   CombDimension,
@@ -66,12 +66,9 @@ function facetTest(
   );
   const needles = (tokens.get(dimension) ?? []).map(searchable).filter(Boolean);
   if (filters.length === 0 && needles.length === 0) return null;
-  return ({ key, label }) =>
-    filters.every((filter) => filter.keys.includes(key)) &&
-    (needles.length === 0 ||
-      needles.some(
-        (needle) => searchable(label).includes(needle) || searchable(key).includes(needle),
-      ));
+  return (facet) =>
+    filters.every((filter) => filter.keys.includes(facet.key)) &&
+    (needles.length === 0 || needles.some((needle) => facetMatches(dimension, facet, needle)));
 }
 
 const isScoped = (dimension: CombDimension) =>

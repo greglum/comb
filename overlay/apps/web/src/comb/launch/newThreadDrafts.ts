@@ -5,6 +5,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderRuntimeModeLimit, ServerConfig } from "@t3tools/contracts/server";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
 import { mergeEnvironmentSettings } from "../../hooks/useSettings";
@@ -16,38 +17,75 @@ import {
   resolveLaunchTarget,
   type LaunchChoice,
   type LaunchEnvMode,
-  type LaunchInteractionMode,
   type LaunchWorkspace,
   type ResolvedLaunchTarget,
 } from "./resolveLaunchTarget";
 
-export interface NewThreadDraftState {
-  readonly text: string;
-  /** Grows with every change of the text, so a send that ends late can tell its own text. */
-  readonly revision: number;
-  /** Previous typed text replaced by a suggestion chip, recoverable via Restore draft. */
-  readonly replaced: string | null;
-  /** Explicitly chosen project key (`envId:projectId`), or null to follow filter/default. */
-  readonly projectKey: string | null;
-  readonly model: { readonly instanceId: string; readonly model: string } | null;
-  readonly envMode: LaunchEnvMode | null;
-  readonly baseBranch: string | null;
-  readonly interactionMode: LaunchInteractionMode;
-  /** Scoped thread key from an uncertain transport result, blocking blind duplicate resends. */
-  readonly uncertainThreadKey: string | null;
-}
+const NewThreadDraft = Schema.Struct({
+  text: Schema.String,
+  /** Typed text that the suggestion `by` took the place of, which Restore draft brings back. */
+  replaced: Schema.NullOr(Schema.Struct({ text: Schema.String, by: Schema.String })),
+  /** Project key (`envId:projectId`), or null to follow filter/default. */
+  projectKey: Schema.NullOr(Schema.String),
+  /** `projectKey` is where the text was typed, and not a pick, so it goes when the text does. */
+  projectFromText: Schema.Boolean,
+  model: Schema.NullOr(Schema.Struct({ instanceId: Schema.String, model: Schema.String })),
+  envMode: Schema.NullOr(Schema.Literals(["local", "worktree"])),
+  baseBranch: Schema.NullOr(Schema.String),
+  interactionMode: Schema.Literals(["default", "plan"]),
+  /**
+   * The thread of a launch that has left and has no answer yet. It holds back other sends until
+   * it is dismissed. The same `text` still goes out under the same thread after that, which the
+   * server starts only once.
+   */
+  sent: Schema.NullOr(
+    Schema.Struct({ threadKey: Schema.String, text: Schema.String, dismissed: Schema.Boolean }),
+  ),
+});
+export type NewThreadDraftState = typeof NewThreadDraft.Type;
+const isNewThreadDraft = Schema.is(NewThreadDraft);
 
 export const EMPTY_NEW_THREAD_DRAFT: NewThreadDraftState = {
   text: "",
-  revision: 0,
   replaced: null,
   projectKey: null,
+  projectFromText: false,
   model: null,
   envMode: null,
   baseBranch: null,
   interactionMode: "default",
-  uncertainThreadKey: null,
+  sent: null,
 };
+
+/** In session storage: each window keeps its own message, and a reload does not lose it. */
+const storageKey = (scopeKey: string) => `t3comb:new-thread:v1:${scopeKey}`;
+
+function readStored(scopeKey: string): NewThreadDraftState {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(storageKey(scopeKey)) ?? "{}") as object;
+    // A reload can be onto a newer build, so a field it has added takes its default.
+    const draft = { ...EMPTY_NEW_THREAD_DRAFT, ...stored };
+    return isNewThreadDraft(draft) ? draft : EMPTY_NEW_THREAD_DRAFT;
+  } catch {
+    return EMPTY_NEW_THREAD_DRAFT;
+  }
+}
+
+function writeStored(scopeKey: string, draft: NewThreadDraftState): void {
+  const key = storageKey(scopeKey);
+  try {
+    if (draft.text.length > 0 || draft.replaced !== null || draft.sent !== null) {
+      sessionStorage.setItem(key, JSON.stringify(draft));
+    } else {
+      sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Storage is full or off. An older copy could offer text again that has been sent since.
+    try {
+      sessionStorage.removeItem(key);
+    } catch {}
+  }
+}
 
 // Kept outside React, so leaving Comb keeps unsent text and a send that ends later still finds it.
 const drafts = new Map<string, NewThreadDraftState>();
@@ -65,12 +103,14 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The store's key for an environment, the primary one on Home. */
-export const newThreadScopeKey = (environmentId: string | null): string =>
-  environmentId ?? "default";
-
-export const readNewThreadDraft = (scopeKey: string): NewThreadDraftState =>
-  drafts.get(scopeKey) ?? EMPTY_NEW_THREAD_DRAFT;
+export function readNewThreadDraft(scopeKey: string): NewThreadDraftState {
+  let draft = drafts.get(scopeKey);
+  if (draft === undefined) {
+    draft = readStored(scopeKey);
+    drafts.set(scopeKey, draft);
+  }
+  return draft;
+}
 
 export function updateNewThreadDraft(
   scopeKey: string,
@@ -80,6 +120,7 @@ export function updateNewThreadDraft(
   const next = update(current);
   if (next === current) return;
   drafts.set(scopeKey, next);
+  writeStored(scopeKey, next);
   emit();
 }
 
@@ -91,54 +132,85 @@ export function useNewThreadDraft(scopeKey: string): NewThreadDraftState {
   );
 }
 
-export function editNewThreadText(state: NewThreadDraftState, text: string): NewThreadDraftState {
-  if (text === state.text) return state;
-  return { ...state, text, replaced: null, revision: state.revision + 1 };
+/** Text stays with the project it was typed for. Once there is none, the filter decides again. */
+function withText(
+  state: NewThreadDraftState,
+  text: string,
+  shownProjectKey: string | null = null,
+): NewThreadDraftState {
+  if (text.length > 0) {
+    return state.projectKey === null && shownProjectKey !== null
+      ? { ...state, text, projectKey: shownProjectKey, projectFromText: true }
+      : { ...state, text };
+  }
+  // Text set aside still belongs to its project.
+  const leavesProject = state.projectFromText && state.replaced === null;
+  return {
+    ...state,
+    text,
+    ...(leavesProject ? { projectKey: null, projectFromText: false } : {}),
+    sent: state.sent?.dismissed ? null : state.sent,
+  };
 }
 
-/** Puts a suggestion in place of the text. A second suggestion keeps the text from before both. */
+/** `shownProjectKey` is the project on screen, or null while projects still load. */
+export const editNewThreadText = (
+  state: NewThreadDraftState,
+  text: string,
+  shownProjectKey: string | null = null,
+): NewThreadDraftState => (text === state.text ? state : withText(state, text, shownProjectKey));
+
+/** What the user wrote: the text set aside, then anything since that no suggestion put there. */
+function ownText({ text, replaced }: NewThreadDraftState): string {
+  const since = text === replaced?.by ? "" : text;
+  return [replaced?.text ?? "", since].filter((each) => each.trim().length > 0).join("\n\n");
+}
+
+/** Puts a suggestion in place of the text, which `restoreNewThreadDraft` brings back. */
 export function replaceNewThreadText(
   state: NewThreadDraftState,
   prompt: string,
+  shownProjectKey: string | null = null,
 ): NewThreadDraftState {
   if (prompt === state.text) return state;
+  const own = ownText(state);
   return {
-    ...state,
-    text: prompt,
-    replaced: state.replaced ?? (state.text.trim().length > 0 ? state.text : null),
-    revision: state.revision + 1,
+    ...withText(state, prompt, shownProjectKey),
+    replaced: own.length > 0 ? { text: own, by: prompt } : null,
   };
 }
 
 export function restoreNewThreadDraft(state: NewThreadDraftState): NewThreadDraftState {
   if (state.replaced === null) return state;
-  return { ...state, text: state.replaced, replaced: null, revision: state.revision + 1 };
+  return { ...withText(state, ownText(state)), replaced: null };
 }
 
-/** Clears what was sent, and leaves text that the user has changed since. */
-export function clearNewThreadIfRevision(
+/** Clears what went out, and leaves text that the user has changed since. */
+export const clearNewThreadText = (state: NewThreadDraftState, text: string): NewThreadDraftState =>
+  state.text === text ? withText(state, "") : state;
+
+/** The thread that `text` was sent to exists. */
+export const settleSentLaunch = (
   state: NewThreadDraftState,
-  expectedRevision: number,
-): NewThreadDraftState {
-  if (state.revision !== expectedRevision) return state;
-  return { ...state, text: "", replaced: null, revision: state.revision + 1 };
-}
+  text: string,
+): NewThreadDraftState => ({
+  ...clearNewThreadText(state, text),
+  sent: null,
+});
+
+/** The thread that may have started, while it still holds back a send. */
+export const uncertainThreadKey = ({ sent }: NewThreadDraftState): string | null =>
+  sent === null || sent.dismissed ? null : sent.threadKey;
 
 /** The workspace belongs to the project, so another project starts without one. */
 export function selectNewThreadProject(
   state: NewThreadDraftState,
   projectKey: string | null,
 ): NewThreadDraftState {
-  if (projectKey === state.projectKey) return state;
-  return { ...state, projectKey, baseBranch: null, envMode: null };
-}
-
-export function selectNewThreadModel(
-  state: NewThreadDraftState,
-  instanceId: string,
-  model: string,
-): NewThreadDraftState {
-  return { ...state, model: { instanceId, model } };
+  if (projectKey === state.projectKey) {
+    return state.projectFromText ? { ...state, projectFromText: false } : state;
+  }
+  return { ...state, projectKey, projectFromText: false, baseBranch: null, envMode: null };
 }
 
 export function selectNewThreadEnvMode(
@@ -153,20 +225,6 @@ export function selectNewThreadBaseBranch(
   branch: string | null,
 ): NewThreadDraftState {
   return { ...state, baseBranch: branch };
-}
-
-export function selectNewThreadInteractionMode(
-  state: NewThreadDraftState,
-  mode: LaunchInteractionMode,
-): NewThreadDraftState {
-  return { ...state, interactionMode: mode };
-}
-
-export function setUncertainThreadKey(
-  state: NewThreadDraftState,
-  key: string | null,
-): NewThreadDraftState {
-  return key === state.uncertainThreadKey ? state : { ...state, uncertainThreadKey: key };
 }
 
 /** Synchronously takes the send lock for `key`; false when a send is already in flight. */
@@ -190,18 +248,19 @@ export function prefillNewThreadDraft(
   scopeKey: string,
   { projectKey, prompt }: { readonly projectKey: string; readonly prompt: string },
 ): boolean {
-  const { text, replaced, uncertainThreadKey } = readNewThreadDraft(scopeKey);
+  const draft = readNewThreadDraft(scopeKey);
   if (
-    text.length > 0 ||
-    replaced !== null ||
-    uncertainThreadKey !== null ||
+    draft.text.length > 0 ||
+    draft.replaced !== null ||
+    uncertainThreadKey(draft) !== null ||
     dispatches.has(scopeKey)
   ) {
     return false;
   }
-  updateNewThreadDraft(scopeKey, (current) =>
-    editNewThreadText(selectNewThreadProject(current, projectKey), prompt),
-  );
+  updateNewThreadDraft(scopeKey, (current) => ({
+    ...editNewThreadText(selectNewThreadProject(current, projectKey), prompt),
+    projectFromText: true,
+  }));
   return true;
 }
 
@@ -215,6 +274,7 @@ export function useNewThreadDispatching(key: string): boolean {
 
 /** For tests. */
 export function resetNewThreadDraftStore(): void {
+  for (const scopeKey of drafts.keys()) writeStored(scopeKey, EMPTY_NEW_THREAD_DRAFT);
   drafts.clear();
   dispatches.clear();
   emit();
@@ -256,14 +316,15 @@ export interface LiveLaunchState {
  */
 export function revalidateNewThreadLaunch(input: {
   readonly draft: NewThreadDraftState;
-  readonly revision: number;
+  /** The message that is being sent. */
+  readonly text: string;
   readonly target: ResolvedLaunchTarget;
   /** The newest one read for the target's project, not the one of the render that sent it. */
   readonly workspace: LaunchWorkspace;
   readonly live: LiveLaunchState;
 }): LaunchRevalidation {
   const { draft, target, live } = input;
-  if (draft.revision !== input.revision) {
+  if (draft.text !== input.text) {
     return { status: "stale", reason: "The message changed. Review it and send again." };
   }
   if (draft.projectKey !== null && draft.projectKey !== target.projectKey) {

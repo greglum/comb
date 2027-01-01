@@ -88,11 +88,13 @@ describe("eligibility", () => {
     expect(isSafeToBulkSettle(thread("a", { state: "unread" }))).toBe(true);
   });
 
-  it("leaves out a missing, settled or manually placed shell", () => {
+  it("leaves out a missing, settled or manually placed shell, and one with a plan to answer", () => {
     expect(isShellSafeToBulkSettle(shell())).toBe(true);
     expect(isShellSafeToBulkSettle(null)).toBe(false);
     expect(isShellSafeToBulkSettle(shell({ settledOverride: "settled" }))).toBe(false);
     expect(isShellSafeToBulkSettle(shell({ activeOrderKey: "a0" }))).toBe(false);
+    const planned = { interactionMode: "plan", hasActionableProposedPlan: true } as const;
+    expect(isShellSafeToBulkSettle(shell(planned))).toBe(false);
   });
 });
 
@@ -156,7 +158,7 @@ describe("frozen candidates", () => {
       configLoaded: true,
       inScope: true,
     };
-    expect(revalidateCandidateBeforeDispatch(good)).toEqual({ ok: true });
+    expect(revalidateCandidateBeforeDispatch(good)).toBe(true);
     for (const change of [
       { liveThread: null },
       { liveThread: thread("a", { pinned: true }) },
@@ -167,7 +169,7 @@ describe("frozen candidates", () => {
       { configLoaded: false },
       { inScope: false },
     ]) {
-      expect(revalidateCandidateBeforeDispatch({ ...good, ...change }).ok).toBe(false);
+      expect(revalidateCandidateBeforeDispatch({ ...good, ...change })).toBe(false);
     }
   });
 });

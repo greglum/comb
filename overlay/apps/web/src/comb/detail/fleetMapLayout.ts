@@ -5,8 +5,10 @@ import {
   type LayoutDraft,
   type LayoutGraph,
   placeConstellationOrbs,
+  pushTo,
+  unit,
 } from "./fleetMapConstellation";
-import { boundsOfOrbs, hashString, visibleBounds } from "./fleetMapGraph";
+import { boundsOfOrbs } from "./fleetMapGraph";
 import type {
   ClusterMode,
   FleetMapFilters,
@@ -17,8 +19,9 @@ import type {
   MapScene,
 } from "./fleetMapTypes";
 import { isUrgentState } from "./fleetMapTriage";
+import { clamp } from "./fleetMapViewport";
 
-export const EMPTY_SCENE: MapScene = {
+const EMPTY_SCENE: MapScene = {
   mode: "accounts",
   nodes: [],
   edges: [],
@@ -26,23 +29,13 @@ export const EMPTY_SCENE: MapScene = {
   byId: new Map(),
   clusterById: new Map(),
   matching: 0,
-  bounds: { x: 0, y: 0, width: 0, height: 0 },
   signature: "",
 };
 
 export const emptyScene = (mode: ClusterMode): MapScene =>
   mode === "accounts" ? EMPTY_SCENE : { ...EMPTY_SCENE, mode };
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-/** From 0 up to 1, the same for the same id and purpose. */
-const unit = (purpose: string, id: string) => hashString(`${purpose}:${id}`) / 2 ** 32;
 const round = (value: number) => Math.round(value * 100) / 100;
-
-function pushTo<Value>(map: Map<string, Value[]>, key: string, value: Value) {
-  const list = map.get(key);
-  if (list) list.push(value);
-  else map.set(key, [value]);
-}
 
 const IN_SCOPE: Readonly<Record<FleetMapScope, (state: CombState) => boolean>> = {
   history: () => true,
@@ -152,7 +145,8 @@ function buildGraph(
   const byKey = new Map(threads.map((thread) => [thread.key, thread]));
   const matching = [...byKey.values()].filter(matcher(filters));
   const matches = new Set(matching.map(({ key }) => key));
-  const visible = withAncestors(matching, byKey);
+  const kept = filters.keptKey === undefined ? undefined : byKey.get(filters.keptKey);
+  const visible = withAncestors(kept === undefined ? matching : [...matching, kept], byKey);
   const shown = [...visible.values()].sort(compareKeys);
   const inAccounts = mode === "accounts";
 
@@ -373,9 +367,9 @@ function buildGraph(
 }
 
 function clusterOf(hub: LayoutDraft, members: ReadonlyArray<MapNode>): MapCluster {
-  const bounds = boundsOfOrbs(members);
-  const centerX = bounds.x + bounds.width / 2;
-  const centerY = bounds.y + bounds.height / 2;
+  const { x: left, y: top, width, height } = boundsOfOrbs(members);
+  const centerX = left + width / 2;
+  const centerY = top + height / 2;
   return {
     id: hub.id,
     label: hub.label,
@@ -384,7 +378,6 @@ function clusterOf(hub: LayoutDraft, members: ReadonlyArray<MapNode>): MapCluste
     colorKey: hub.colorKey,
     count: hub.totalCount,
     memberIds: members.map(({ id }) => id),
-    bounds,
     centerX,
     centerY,
     radius: members.reduce(
@@ -411,24 +404,17 @@ export function buildConstellationScene(
   // Whole threads and accounts, since the nodes carry them on to the inspector and its actions.
   const fingerprint = JSON.stringify([
     mode,
-    [scope, providerKey, accountKey, modelKey, ...(filters.contextKeys ?? [])],
+    [scope, providerKey, accountKey, modelKey, filters.keptKey],
+    // Dates that leave no thread out still hide the idle accounts, unlike no dates at all.
+    filters.contextKeys && [...filters.contextKeys],
     availableAccounts,
     threads,
   ]);
   if (lastBuilt?.fingerprint !== fingerprint) {
-    lastBuilt = { fingerprint, scene: buildScene(threads, availableAccounts, filters, mode) };
+    const graph = buildGraph(threads, availableAccounts, filters, mode);
+    lastBuilt = { fingerprint, scene: layoutScene(graph, mode) };
   }
   return lastBuilt.scene;
-}
-
-function buildScene(
-  threads: ReadonlyArray<CombThread>,
-  availableAccounts: ReadonlyArray<CombAccount>,
-  filters: FleetMapFilters,
-  mode: ClusterMode,
-): MapScene {
-  const graph = buildGraph(threads, availableAccounts, filters, mode);
-  return layoutScene(graph, mode);
 }
 
 export function layoutScene(graph: LayoutGraph, mode: ClusterMode): MapScene {
@@ -447,7 +433,7 @@ export function layoutScene(graph: LayoutGraph, mode: ClusterMode): MapScene {
       [hub, ...(graph.membersOf.get(hub.id) ?? [])].map(({ id }) => byId.get(id)!),
     ),
   );
-  const scene: MapScene = {
+  return {
     mode,
     nodes,
     edges,
@@ -455,7 +441,6 @@ export function layoutScene(graph: LayoutGraph, mode: ClusterMode): MapScene {
     byId,
     clusterById: new Map(clusters.map((cluster) => [cluster.id, cluster])),
     matching,
-    bounds: EMPTY_SCENE.bounds,
     // Which nodes there are and what they hang from. Titles, states and places leave it alone.
     signature: [
       mode,
@@ -464,5 +449,4 @@ export function layoutScene(graph: LayoutGraph, mode: ClusterMode): MapScene {
         .sort(),
     ].join("|"),
   };
-  return { ...scene, bounds: visibleBounds(scene, new Set(byId.keys())) };
 }

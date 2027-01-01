@@ -96,7 +96,7 @@ export function BulkSettleDialog({ bulkSettle }: { readonly bulkSettle: BulkSett
             ))}
           </RadioGroup>
           <p className="text-xs text-muted-foreground">
-            Pinned, unread, snoozed, active, and open-PR threads are excluded.
+            Pinned, unread, snoozed, active, plan-ready, and open-PR threads are excluded.
           </p>
           {failures.length > 0 && !settling ? (
             <p role="alert" className="text-sm text-destructive-foreground">

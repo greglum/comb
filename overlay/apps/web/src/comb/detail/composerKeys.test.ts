@@ -30,7 +30,6 @@ const press = (
       selectionStart: 0,
       selectionEnd: 0,
       ghostText: "Run the tests",
-      popoverOpen: false,
       ...state,
     },
   );
@@ -46,7 +45,6 @@ describe("resolveComposerKeyAction", () => {
     expect(press(key, {}, { ghostText: null })).toBe("ignore");
     expect(press(key, {}, { text: "hi" })).toBe("ignore");
     expect(press(key, {}, { selectionEnd: 2 })).toBe("ignore");
-    expect(press(key, {}, { popoverOpen: true })).toBe("ignore");
     expect(press(key, { shiftKey: true })).toBe("ignore");
     expect(press(key, { altKey: true })).toBe("ignore");
     expect(press(key, { metaKey: true })).toBe("ignore");
@@ -54,7 +52,6 @@ describe("resolveComposerKeyAction", () => {
   });
 
   it("closes one thing per Escape and never touches the draft", () => {
-    expect(press("Escape", {}, { popoverOpen: true })).toBe("ignore");
     expect(press("Escape")).toBe("dismiss-ghost");
     expect(press("Escape", {}, { ghostText: null, text: "draft" })).toBe("blur-to-pane");
   });

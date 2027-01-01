@@ -192,6 +192,7 @@ describe("Comb global search", () => {
     });
     expect(scope("retry env:nowhere").environmentIds).toEqual([]);
     expect(scope("retry project:nothing").environmentIds).toEqual([]);
+    expect(scope(`retry project:${LAPTOP}`).environmentIds).toEqual([]);
 
     const settled = shell(LAPTOP, "old", { settledOverride: "settled" });
     // Only one of the 50 is loaded, so the cap is counted before anything is left out.

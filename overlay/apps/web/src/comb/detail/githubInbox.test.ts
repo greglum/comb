@@ -346,6 +346,22 @@ describe("correlateInboxThreads repositories", () => {
     ]);
   });
 
+  it("matches a repository with the longest names GitHub allows", () => {
+    const [owner, name] = ["o".repeat(39), "n".repeat(100)];
+    const repositoryIdentity = {
+      canonicalKey: `github.com/${owner}/${name}`,
+      provider: "github",
+      owner,
+      name,
+    };
+    expect(
+      match([], {
+        item: inboxItem({ repo: `${owner}/${name}` }),
+        projects: [project("long", { repositoryIdentity })],
+      }),
+    ).toMatchObject({ kind: "repo", projectKey: "laptop:long" });
+  });
+
   it("offers a project that has no threads", () => {
     expect(repoMatch([], { projects: [project("app")] })).toEqual({
       projects: ["laptop:app"],

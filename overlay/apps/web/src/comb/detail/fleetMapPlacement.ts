@@ -1,6 +1,6 @@
 export const INSPECTOR_WIDTH = 304;
 export const INSPECTOR_MAX_HEIGHT = 360;
-export const NODE_GAP = 12;
+const NODE_GAP = 12;
 export const DOCK_MARGIN = 16;
 export const NARROW_BREAKPOINT = 560;
 

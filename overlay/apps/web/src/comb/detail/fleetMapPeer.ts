@@ -5,6 +5,7 @@ import type { FleetServerConfig } from "../fleetProviders";
 import type { CombData } from "../host";
 import { resolveAccountModelSelection } from "../newThreadTarget";
 import { LIVE_STATES, type CombAccount, type CombFacet, type CombThread } from "../types";
+import { compareText } from "./fleetMapGraph";
 import type { CapacityOf } from "./fleetMapTypes";
 
 export interface MixEntry {
@@ -28,9 +29,6 @@ export interface ProjectPeerRecommendation {
 
 const LIVE: ReadonlySet<string> = new Set(LIVE_STATES);
 const isLive = (thread: CombThread) => LIVE.has(shownState(thread));
-
-/** By code unit and not locale, so every machine ranks the same way. */
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function mixOf(
   threads: ReadonlyArray<CombThread>,

@@ -1,7 +1,8 @@
 import { STATE_ORDER } from "../cuts";
 import { type CombState } from "../types";
-import { boundsOfOrbs, hashString } from "./fleetMapGraph";
+import { boundsOfOrbs, compareText, hashString } from "./fleetMapGraph";
 import type { MapEdge, MapNode } from "./fleetMapTypes";
+import { clamp } from "./fleetMapViewport";
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 /** The least room between two orbs once everything is in place. */
@@ -45,12 +46,10 @@ export interface Disk {
   y: number;
 }
 
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 /** From 0 up to 1, the same for the same id and purpose. */
-const unit = (purpose: string, id: string) => hashString(`${purpose}:${id}`) / 2 ** 32;
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const unit = (purpose: string, id: string) => hashString(`${purpose}:${id}`) / 2 ** 32;
 
-function pushTo<Value>(map: Map<string, Value[]>, key: string, value: Value) {
+export function pushTo<Value>(map: Map<string, Value[]>, key: string, value: Value) {
   const list = map.get(key);
   if (list) list.push(value);
   else map.set(key, [value]);

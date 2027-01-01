@@ -4,6 +4,7 @@ import { STATE_LABELS } from "./labels";
 import {
   COMB_STATES,
   type CombDimension,
+  type CombFacet,
   type CombFilter,
   type CombState,
   type LiveState,
@@ -13,7 +14,16 @@ import {
 export const searchable = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 
-export const QUERY_PREFIXES: Readonly<Record<string, CombDimension>> = {
+/** What a typed filter value is matched against. Keys made of ids would match by accident. */
+export const facetTexts = (dimension: CombDimension, { key, label }: CombFacet) =>
+  dimension === "project" || dimension === "account" || dimension === "environment"
+    ? [label]
+    : [label, key];
+
+export const facetMatches = (dimension: CombDimension, facet: CombFacet, needle: string) =>
+  facetTexts(dimension, facet).some((text) => searchable(text).includes(needle));
+
+const QUERY_PREFIXES: Readonly<Record<string, CombDimension>> = {
   proj: "project",
   project: "project",
   acct: "account",
@@ -27,19 +37,21 @@ export const QUERY_PREFIXES: Readonly<Record<string, CombDimension>> = {
   env: "environment",
 };
 
+export const stateNeedle = (text: string) => searchable(text).replace(/[\s_-]+/gu, "");
+
 export const STATE_ALIASES: ReadonlyMap<string, CombState> = new Map(
   COMB_STATES.flatMap((state): Array<[string, CombState]> => [
-    [searchable(state).replace(/[\s_-]+/gu, ""), state],
-    [searchable(STATE_LABELS[state]).replace(/[\s_-]+/gu, ""), state],
+    [stateNeedle(state), state],
+    [stateNeedle(STATE_LABELS[state]), state],
   ]),
 );
 
-export interface ParsedQuery {
+interface ParsedQuery {
   readonly tokens: ReadonlyMap<CombDimension, ReadonlyArray<string>>;
   readonly words: ReadonlyArray<string>;
 }
 
-export interface QueryToken {
+interface QueryToken {
   readonly start: number;
   readonly end: number;
   readonly raw: string;
@@ -84,32 +96,49 @@ export function tokenizeQuery(query: string): ReadonlyArray<QueryToken> {
   return parts;
 }
 
-export function lookupQueryPrefix(prefix: string): CombDimension | undefined {
-  const key = prefix.toLowerCase();
-  return Object.hasOwn(QUERY_PREFIXES, key) ? QUERY_PREFIXES[key] : undefined;
+/** What a token filters by, such as `proj:app`. Null for a word and for a quoted phrase. */
+export function typedFilter({
+  raw,
+  value,
+}: QueryToken): { readonly dimension: CombDimension; readonly needle: string } | null {
+  const colon = value.indexOf(":");
+  const prefix = value.slice(0, Math.max(colon, 0)).toLowerCase();
+  if (raw.startsWith('"') || !Object.hasOwn(QUERY_PREFIXES, prefix)) return null;
+  return { dimension: QUERY_PREFIXES[prefix]!, needle: value.slice(colon + 1) };
 }
 
 export function parseQuery(query: string): ParsedQuery {
   const tokens = new Map<CombDimension, string[]>();
   const words: string[] = [];
-  for (const { raw, value } of tokenizeQuery(query)) {
-    const colon = value.indexOf(":");
-    if (colon > 0 && !raw.startsWith('"')) {
-      const dimension = lookupQueryPrefix(value.slice(0, colon));
-      if (dimension !== undefined) {
-        const arg = value.slice(colon + 1).trim();
-        if (arg.length > 0) {
-          const list = tokens.get(dimension);
-          if (list) list.push(arg);
-          else tokens.set(dimension, [arg]);
-        }
-        continue;
-      }
-    }
-    const trimmed = value.trim();
-    if (trimmed.length > 0) words.push(trimmed);
+  for (const token of tokenizeQuery(query)) {
+    const filter = typedFilter(token);
+    const text = (filter?.needle ?? token.value).trim();
+    if (text.length === 0) continue;
+    if (filter === null) words.push(text);
+    else tokens.set(filter.dimension, [...(tokens.get(filter.dimension) ?? []), text]);
   }
   return { tokens, words };
+}
+
+/**
+ * The states `state:` tokens ask for, matching a whole name first and then the start of one.
+ * Null when there are none. A value that names no state asks for none, so it matches nothing.
+ */
+export function queriedStates(values: ReadonlyArray<string>): ReadonlySet<CombState> | null {
+  const needles = values.map(stateNeedle).filter(Boolean);
+  if (needles.length === 0) return null;
+  const wanted = new Set<CombState>();
+  for (const needle of needles) {
+    const exact = STATE_ALIASES.get(needle);
+    if (exact !== undefined) {
+      wanted.add(exact);
+      continue;
+    }
+    for (const [alias, state] of STATE_ALIASES) {
+      if (alias.startsWith(needle)) wanted.add(state);
+    }
+  }
+  return wanted;
 }
 
 /**
@@ -118,23 +147,14 @@ export function parseQuery(query: string): ParsedQuery {
  */
 export function freeTextOf(query: string): string {
   return tokenizeQuery(query)
-    .filter(({ raw, value }) => {
-      const colon = value.indexOf(":");
-      const isFilter =
-        colon > 0 && !raw.startsWith('"') && lookupQueryPrefix(value.slice(0, colon)) !== undefined;
-      return !isFilter && searchable(value).trim().length > 0;
-    })
+    .filter((token) => typedFilter(token) === null && searchable(token.value).trim().length > 0)
     .map(({ raw }) => raw)
     .join(" ");
 }
 
 const withoutStateTokens = (query: string): string =>
   tokenizeQuery(query)
-    .filter(({ raw, value }) => {
-      const colon = value.indexOf(":");
-      const typed = colon > 0 && !raw.startsWith('"');
-      return !typed || lookupQueryPrefix(value.slice(0, colon)) !== "state";
-    })
+    .filter((token) => typedFilter(token)?.dimension !== "state")
     .map(({ raw }) => raw)
     .join(" ");
 
@@ -220,11 +240,7 @@ const NL_STOP_WORDS = new Set([
 
 const NL_NEGATORS = new Set(["without", "no", "not", "except", "excluding", "minus"]);
 
-const isExplicitToken = (token: QueryToken): boolean => {
-  if (token.quoted) return false;
-  const colon = token.value.indexOf(":");
-  return colon > 0 && lookupQueryPrefix(token.value.slice(0, colon)) !== undefined;
-};
+const isPlainWord = (token: QueryToken): boolean => !token.quoted && typedFilter(token) === null;
 
 const wordsOf = (text: string): ReadonlyArray<string> =>
   normalizeSearchText(text)
@@ -390,7 +406,7 @@ export function detectNaturalFilters(
   let i = 0;
   while (i < tokens.length) {
     const token = tokens[i]!;
-    if (token.quoted || isExplicitToken(token)) {
+    if (!isPlainWord(token)) {
       remainingTokens.push(token.raw);
       i += 1;
       continue;
@@ -398,7 +414,7 @@ export function detectNaturalFilters(
 
     // Collect contiguous unquoted plain tokens so multi-word phrases stay contiguous.
     let runEnd = i;
-    while (runEnd < tokens.length && !tokens[runEnd]!.quoted && !isExplicitToken(tokens[runEnd]!)) {
+    while (runEnd < tokens.length && isPlainWord(tokens[runEnd]!)) {
       runEnd += 1;
     }
 

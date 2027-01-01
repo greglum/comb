@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- a personal overlay, in English only */
 import { CheckIcon, ClockIcon, HistoryIcon, ListFilterIcon, SearchIcon, XIcon } from "lucide-react";
-import { Fragment, useId, useRef, useState, type RefObject } from "react";
+import { Fragment, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { PullRequestGlyph } from "../../components/pullRequest/pullRequestIcons";
 import { Button } from "../../components/ui/button";
@@ -16,7 +16,6 @@ import { CombProjectIcon, CombProviderIcon, StateMark } from "../marks";
 import { freeTextOf } from "../query";
 import type { CombFilter, CombSearchResult, LiveState } from "../types";
 import { ActiveFilterStrip } from "./ActiveFilterStrip";
-import { DisplayMenu } from "./DisplayMenu";
 import {
   buildFacetIndex,
   buildSuggestions,
@@ -33,39 +32,18 @@ export interface QueueToolbarProps {
   readonly data: CombData;
   readonly query: string;
   readonly state: LiveState | null;
-  readonly unreadCount: number;
   /** The results on screen, which can be behind what is typed. */
   readonly search?: CombSearchResult | undefined;
   /** Opens the best result. */
-  readonly onOpenFirstResult?: (() => void) | undefined;
+  readonly onOpenFirstResult: () => void;
   readonly searchRef: RefObject<HTMLInputElement | null>;
   readonly onQuery: (query: string) => void;
-  readonly onPickState: (state: LiveState | null) => void;
-  /** Changes the search and the status in one step, so neither update drops the other. */
-  readonly onApplyQueryAndState?: (query: string, state: LiveState | null) => void;
-  readonly onMarkAllRead: () => void;
-  readonly onResetLayout: () => void;
+  /** With a query, changes both in one step, so neither update drops the other. */
+  readonly onPickState: (state: LiveState | null, nextQuery?: string) => void;
   readonly onClearAll: () => void;
   /** Leaves the search for the results. */
   readonly onMoveToOutline: () => void;
-  /** These go to the display menu as they are; see `DisplayMenuProps`. */
-  readonly onReviewSettle?: (() => void) | undefined;
-  readonly eligibleSettleCount?: number | undefined;
-  readonly displayMenuOpen?: boolean | undefined;
-  readonly onDisplayMenuOpenChange?: ((open: boolean) => void) | undefined;
-  readonly hasCollapsibleGroups?: boolean | undefined;
-  readonly hasCustomExpansion?: boolean | undefined;
-  readonly onExpandAll?: (() => void) | undefined;
-  readonly onCollapseAll?: (() => void) | undefined;
-  readonly onResetExpansion?: (() => void) | undefined;
-}
-
-function setSingleFilter(
-  filters: ReadonlyArray<CombFilter>,
-  nextFilter: CombFilter,
-): ReadonlyArray<CombFilter> {
-  const others = filters.filter((filter) => filter.dimension !== nextFilter.dimension);
-  return nextFilter.keys.length === 0 ? others : [...others, nextFilter];
+  readonly displayMenu: ReactNode;
 }
 
 function SuggestionIcon({ item, data }: { item: SuggestionItem; data: CombData }) {
@@ -102,26 +80,14 @@ export function QueueToolbar({
   data,
   query,
   state,
-  unreadCount,
   search,
   onOpenFirstResult,
   searchRef,
   onQuery,
   onPickState,
-  onApplyQueryAndState,
-  onMarkAllRead,
-  onResetLayout,
   onClearAll,
   onMoveToOutline,
-  onReviewSettle,
-  eligibleSettleCount,
-  displayMenuOpen,
-  onDisplayMenuOpenChange,
-  hasCollapsibleGroups,
-  hasCustomExpansion,
-  onExpandAll,
-  onCollapseAll,
-  onResetExpansion,
+  displayMenu,
 }: QueueToolbarProps) {
   const { cut } = settings;
   const listId = useId();
@@ -200,10 +166,7 @@ export function QueueToolbar({
   const removeFilter = (filter: CombFilter) => {
     setArmedChip(false);
     settings.editCut({
-      filters:
-        filter.dimension === "recency"
-          ? withSpan(cut, null)
-          : cut.filters.filter((other) => other.dimension !== filter.dimension),
+      filters: cut.filters.filter((other) => other.dimension !== filter.dimension),
     });
   };
 
@@ -214,67 +177,45 @@ export function QueueToolbar({
       if (nextQuery !== query) onQuery(nextQuery);
       return;
     }
-    if (nextQuery === query) {
-      onPickState(nextState);
-    } else if (onApplyQueryAndState !== undefined) {
-      onApplyQueryAndState(nextQuery, nextState);
-    } else {
-      onQuery(nextQuery);
-      onPickState(nextState);
-    }
+    onPickState(nextState, nextQuery === query ? undefined : nextQuery);
   };
 
   const applySuggestion = (item: SuggestionItem) => {
+    setDismissed(true);
+    setActiveIndex(-1);
+    setArmedChip(false);
+    searchRef.current?.focus();
     if (item.kind === "recent") {
-      setDismissed(true);
-      setActiveIndex(-1);
-      setArmedChip(false);
       applyQuery(item.query);
-      searchRef.current?.focus();
       return;
     }
-
     if (item.kind === "natural") {
-      const { suggestion } = item;
-      setDismissed(true);
-      setActiveIndex(-1);
-      setArmedChip(false);
-      applyQuery(suggestion.remainingQuery, suggestion.state ?? undefined);
+      const { state: nextState, filters, remainingQuery } = item.suggestion;
+      applyQuery(remainingQuery, nextState ?? undefined);
+      const replaced = new Set(filters.map(({ dimension }) => dimension));
       // The picked state replaces a status filter, which would otherwise hide what it shows.
-      let nextFilters =
-        suggestion.state === null
-          ? cut.filters
-          : cut.filters.filter((filter) => filter.dimension !== "state");
-      for (const filter of suggestion.filters) {
-        nextFilters = setSingleFilter(nextFilters, filter);
-      }
-      if (nextFilters !== cut.filters) {
-        settings.editCut({ filters: nextFilters });
-      }
-      searchRef.current?.focus();
+      if (nextState !== null) replaced.add("state");
+      settings.editCut({
+        filters: [...cut.filters.filter(({ dimension }) => !replaced.has(dimension)), ...filters],
+      });
       return;
     }
 
     const nextQuery = token === null ? "" : shown.slice(0, token.tokenStart).trimEnd();
-    setDismissed(true);
-    setActiveIndex(-1);
-    setArmedChip(false);
     if (item.kind === "state") {
       applyQuery(nextQuery, state === item.state ? null : item.state);
-    } else if (item.dimension === "recency") {
-      applyQuery(nextQuery);
-      settings.editCut({
-        filters: withSpan(cut, spanOf(cut) === item.label ? null : item.label),
-      });
-    } else {
-      applyQuery(nextQuery);
-      const nextFilters =
-        item.dimension === "pr"
-          ? withSingleFilterKey(cut.filters, item.dimension, item.key)
-          : toggleFilterKey(cut.filters, item.dimension, item.key);
-      settings.editCut({ filters: nextFilters });
+      return;
     }
-    searchRef.current?.focus();
+    applyQuery(nextQuery);
+    const { dimension, key, label } = item;
+    settings.editCut({
+      filters:
+        dimension === "recency"
+          ? withSpan(cut, spanOf(cut) === label ? null : label)
+          : dimension === "pr"
+            ? withSingleFilterKey(cut.filters, dimension, key)
+            : toggleFilterKey(cut.filters, dimension, key),
+    });
   };
 
   const hasRemovablePill = activeFilters.length > 0 || state !== null;
@@ -364,7 +305,7 @@ export function QueueToolbar({
                   if (search !== undefined && freeText !== "") {
                     setDismissed(true);
                     // While typing is ahead of the results, the first one answers an older search.
-                    if (freeText === search.freeText) onOpenFirstResult?.();
+                    if (freeText === search.freeText) onOpenFirstResult();
                   } else if (showSuggestions) setDismissed(true);
                   else onMoveToOutline();
                   return;
@@ -531,21 +472,7 @@ export function QueueToolbar({
           </PopoverPopup>
         </Popover>
 
-        <DisplayMenu
-          settings={settings}
-          unreadCount={unreadCount}
-          onMarkAllRead={onMarkAllRead}
-          onReviewSettle={onReviewSettle}
-          eligibleSettleCount={eligibleSettleCount}
-          onResetLayout={onResetLayout}
-          open={displayMenuOpen}
-          onOpenChange={onDisplayMenuOpenChange}
-          hasCollapsibleGroups={hasCollapsibleGroups}
-          hasCustomExpansion={hasCustomExpansion}
-          onExpandAll={onExpandAll}
-          onCollapseAll={onCollapseAll}
-          onResetExpansion={onResetExpansion}
-        />
+        {displayMenu}
       </div>
 
       <ActiveFilterStrip

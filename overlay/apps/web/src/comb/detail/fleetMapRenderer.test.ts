@@ -389,13 +389,10 @@ function shippedTokens(theme: ThemeDefinition, appearance: ThemeAppearance): Com
   return surfaceTokens(appearance === "dark", {
     background: hex(colors.canvas),
     card: hex(colors.surface),
-    raised: hex(colors.surfaceRaised),
     foreground: hex(colors.text),
     mutedForeground: hex(colors.mutedForeground),
     primary: hex(colors.messageAction),
     ring: hex(colors.focus),
-    warning: hex(colors.warning),
-    destructive: hex(colors.error),
     updateForeground: hex(colors.updateForeground),
   });
 }
@@ -413,28 +410,20 @@ const THEMES: readonly (readonly [name: string, tokens: CombThemeTokens])[] = [
     surfaceTokens(true, {
       background: "#1c1917",
       card: "#292524",
-      raised: "#44403c",
       primary: "#f97316",
       updateForeground: "#f97316",
     }),
   ],
-  ["mid gray", surfaceTokens(true, { background: "#777777", card: "#808080", raised: "#8a8a8a" })],
-  [
-    "mid orange",
-    surfaceTokens(false, { background: "#b05c38", card: "#c06a44", raised: "#a04c28" }),
-  ],
+  ["mid gray", surfaceTokens(true, { background: "#777777", card: "#808080" })],
+  ["mid orange", surfaceTokens(false, { background: "#b05c38", card: "#c06a44" })],
   // No text color reaches 4.5:1 on all of these until the backdrops move together.
-  [
-    "split surfaces",
-    surfaceTokens(true, { background: "#000000", card: "#ffffff", raised: "#ffffff" }),
-  ],
+  ["split surfaces", surfaceTokens(true, { background: "#000000", card: "#ffffff" })],
   // Only near-white and rather dark colors reach 3:1 here, so many swatches start out as white.
   [
     "a sliver of light colors",
     surfaceTokens(true, {
       background: "#546fa4",
       card: "#09d8bf",
-      raised: "#e9a08a",
       foreground: "#80c100",
       mutedForeground: "#cb97cc",
       primary: "#b724fe",
@@ -446,7 +435,6 @@ const THEMES: readonly (readonly [name: string, tokens: CombThemeTokens])[] = [
     surfaceTokens(false, {
       background: "#808080",
       card: "#808080",
-      raised: "#808080",
       foreground: "#808080",
       mutedForeground: "#808080",
       primary: "#808080",
@@ -459,12 +447,9 @@ const THEMES: readonly (readonly [name: string, tokens: CombThemeTokens])[] = [
     surfaceTokens(true, {
       background: "#121212",
       card: "#121212",
-      raised: "#121212",
       mutedForeground: "#aaaaaa",
       primary: "#eeeeee",
       success: "#757575",
-      warning: "#757575",
-      destructive: "#757575",
       infoForeground: "#757575",
     }),
   ],
@@ -473,7 +458,6 @@ const THEMES: readonly (readonly [name: string, tokens: CombThemeTokens])[] = [
     surfaceTokens(false, {
       background: "#fafafa",
       card: "#fafafa",
-      raised: "#fafafa",
       primary: "#ffffff",
       updateForeground: "#ffffff",
     }),
@@ -483,7 +467,6 @@ const THEMES: readonly (readonly [name: string, tokens: CombThemeTokens])[] = [
     surfaceTokens(false, {
       background: "#8d8d8d",
       card: "#8d8d8d",
-      raised: "#8d8d8d",
       primary: "#ffffff",
       updateForeground: "#ffffff",
     }),

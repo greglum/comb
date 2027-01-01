@@ -13,7 +13,6 @@ import {
 } from "./cockpitWidgets";
 
 const KEY = "t3comb:cockpit-widgets:v1";
-const REJECTED_KEY = `${KEY}:rejected`;
 const DEFAULTS = resetCockpitWidgets();
 const ALL = { inbox: true, shipping: true };
 
@@ -49,7 +48,7 @@ describe("decodeCockpitWidgets", () => {
     ["a later version", { version: 2, overrides: { projects: false } }, {}, false],
     ["text", "nope", {}, false],
   ])("reads %s", (_name, raw, overrides, complete) => {
-    expect(decodeCockpitWidgets(raw)).toEqual({ preferences: { version: 1, overrides }, complete });
+    expect(decodeCockpitWidgets(raw)).toEqual({ value: { version: 1, overrides }, complete });
   });
 });
 
@@ -201,15 +200,12 @@ describe("deckLayout", () => {
 });
 
 describe("updateCockpitWidgets", () => {
-  function stubStorage(text: string | null, refuses: string | null = null) {
+  function stubStorage(text: string | null) {
     const items = new Map(text === null ? [] : [[KEY, text]]);
     vi.stubGlobal("window", {
       localStorage: {
         getItem: (key: string) => items.get(key) ?? null,
-        setItem: (key: string, value: string) => {
-          if (key === refuses) throw new Error("full");
-          items.set(key, value);
-        },
+        setItem: (key: string, value: string) => items.set(key, value),
       },
       dispatchEvent: () => true,
     });
@@ -220,7 +216,6 @@ describe("updateCockpitWidgets", () => {
   const stored = (items: ReadonlyMap<string, string>) => JSON.parse(items.get(KEY)!);
 
   afterEach(() => {
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -235,29 +230,6 @@ describe("updateCockpitWidgets", () => {
     });
     updateCockpitWidgets(resetCockpitWidgets);
     expect(stored(items)).toEqual({ version: 1, overrides: {} });
-    expect(items.has(REJECTED_KEY)).toBe(false);
-  });
-
-  it.each([
-    ["text that is not JSON", "{oops", {}],
-    [
-      "a partly readable store",
-      JSON.stringify({ version: 1, overrides: { accounts: false, weather: true } }),
-      { accounts: false },
-    ],
-  ])("keeps a copy of %s before overwriting it", (_name, text, kept) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const items = stubStorage(text);
-    hideProjects();
-    expect(items.get(REJECTED_KEY)).toBe(text);
-    expect(stored(items)).toEqual({ version: 1, overrides: { ...kept, projects: false } });
-  });
-
-  it("changes nothing when that copy cannot be made", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const items = stubStorage("{oops", REJECTED_KEY);
-    hideProjects();
-    expect([...items]).toEqual([[KEY, "{oops"]]);
   });
 
   it("never writes over a later version", () => {

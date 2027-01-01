@@ -1,11 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- a personal overlay, in English only */
-import * as Schema from "effect/Schema";
-
-import {
-  readLocalStorageValue,
-  useLocalStorage,
-  writeLocalStorageValue,
-} from "../../hooks/useLocalStorage";
+import { createVersionedStorage, isRecord } from "./versionedStorage";
 
 export interface WidgetAvailability {
   readonly inbox: boolean;
@@ -68,24 +62,13 @@ export interface CockpitWidgetPreferences {
 const SCHEMA_VERSION = 1;
 const DEFAULT_PREFERENCES: CockpitWidgetPreferences = { version: SCHEMA_VERSION, overrides: {} };
 
-const COCKPIT_WIDGETS_STORAGE_KEY = "t3comb:cockpit-widgets:v1";
-const COCKPIT_WIDGETS_REJECTED_STORAGE_KEY = `${COCKPIT_WIDGETS_STORAGE_KEY}:rejected`;
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** Written by a later build of Comb, whose choices this one would lose by saving over them. */
-const isNewerWidgetSchema = (raw: unknown): boolean =>
-  isRecord(raw) && typeof raw.version === "number" && raw.version > SCHEMA_VERSION;
-
-/** Never fails: what cannot be used is left out, and `complete` says so. */
 export function decodeCockpitWidgets(raw: unknown): {
-  readonly preferences: CockpitWidgetPreferences;
+  readonly value: CockpitWidgetPreferences;
   readonly complete: boolean;
 } {
-  if (raw === null) return { preferences: DEFAULT_PREFERENCES, complete: true };
+  if (raw === null) return { value: DEFAULT_PREFERENCES, complete: true };
   if (!isRecord(raw) || raw.version !== SCHEMA_VERSION || !isRecord(raw.overrides)) {
-    return { preferences: DEFAULT_PREFERENCES, complete: false };
+    return { value: DEFAULT_PREFERENCES, complete: false };
   }
   const stored = raw.overrides;
   const known = COCKPIT_WIDGETS.filter(
@@ -95,7 +78,7 @@ export function decodeCockpitWidgets(raw: unknown): {
     stored[id] === defaultVisible ? [] : [[id, !defaultVisible] as const],
   );
   return {
-    preferences:
+    value:
       overrides.length === 0
         ? DEFAULT_PREFERENCES
         : { version: SCHEMA_VERSION, overrides: Object.fromEntries(overrides) },
@@ -349,41 +332,13 @@ export function deckLayout(
   return { ...slots, grid, empty: first };
 }
 
-/** Copies a stored value that is about to lose something. False when no copy could be made. */
-function keepRejected(): boolean {
-  try {
-    const text = window.localStorage.getItem(COCKPIT_WIDGETS_STORAGE_KEY);
-    if (text !== null) window.localStorage.setItem(COCKPIT_WIDGETS_REJECTED_STORAGE_KEY, text);
-    return true;
-  } catch (error) {
-    console.error("[COMB] Could not keep the unreadable widget choices.", error);
-    return false;
-  }
-}
+const storage = createVersionedStorage({
+  key: "t3comb:cockpit-widgets:v1",
+  version: SCHEMA_VERSION,
+  decode: decodeCockpitWidgets,
+});
 
-/** The only way the choices are written, always from the latest stored ones. */
-export function updateCockpitWidgets(
-  change: (preferences: CockpitWidgetPreferences) => CockpitWidgetPreferences,
-): void {
-  const raw = readLocalStorageValue<unknown, unknown>(
-    COCKPIT_WIDGETS_STORAGE_KEY,
-    null,
-    Schema.Unknown,
-  );
-  if (isNewerWidgetSchema(raw)) return;
-  const { preferences, complete } = decodeCockpitWidgets(raw);
-  const next = change(preferences);
-  if (next === preferences) return;
-  // Null is an empty key, or text that is not even JSON.
-  if ((!complete || raw === null) && !keepRejected()) return;
-  writeLocalStorageValue<unknown, unknown>(
-    COCKPIT_WIDGETS_STORAGE_KEY,
-    next,
-    null,
-    Schema.Unknown,
-    { keepRejected: true },
-  );
-}
+export const updateCockpitWidgets = storage.update;
 
 const toggleStoredWidget = (id: CockpitWidgetId): void =>
   updateCockpitWidgets((preferences) => toggleWidgetVisibility(preferences, id));
@@ -399,15 +354,6 @@ export interface CockpitWidgetsState {
 }
 
 export function useCockpitWidgets(): CockpitWidgetsState {
-  const [raw] = useLocalStorage<unknown, unknown>(
-    COCKPIT_WIDGETS_STORAGE_KEY,
-    null,
-    Schema.Unknown,
-  );
-  return {
-    preferences: decodeCockpitWidgets(raw).preferences,
-    locked: isNewerWidgetSchema(raw),
-    toggle: toggleStoredWidget,
-    reset: resetStoredWidgets,
-  };
+  const { value: preferences, locked } = storage.useStored();
+  return { preferences, locked, toggle: toggleStoredWidget, reset: resetStoredWidgets };
 }

@@ -10,6 +10,7 @@ import { useSidebarVisibility } from "../../components/ui/sidebar";
 import { useDelayedStatus } from "../../hooks/useDelayedStatus";
 import { cn } from "../../lib/utils";
 import { isPinnedGroup } from "../cuts";
+import { DisplayMenu } from "../controls/DisplayMenu";
 import { QueueToolbar } from "../controls/QueueToolbar";
 import { VersionNotice } from "../controls/VersionNotice";
 import type { CombData } from "../host";
@@ -39,6 +40,7 @@ import {
   ThreadRowContextMenu,
   type OutlineMenuAnchor,
 } from "./OutlineContextMenus";
+import { outlineFocusTarget } from "./outlineFocusTarget";
 import type { GroupRow, OutlineRow, ThreadRow } from "./rows";
 import { StatusCounts } from "./StatusCounts";
 import type { BulkSettle, BulkSettleScope } from "./useBulkSettle";
@@ -192,9 +194,6 @@ export function CombOutlinePane({
   };
   // Results can come from anywhere and go on changing, so nothing acts on all of them at once.
   const isBulkAllowed = search === undefined;
-  const reviewSettle = () => {
-    if (isBulkAllowed) bulkSettle.openReview(viewScope);
-  };
   return (
     <nav
       ref={paneRef}
@@ -243,7 +242,6 @@ export function CombOutlinePane({
         data={data}
         query={query}
         state={spot.state}
-        unreadCount={isBulkAllowed ? unread : 0}
         search={search}
         onOpenFirstResult={() => {
           const first = rows[0];
@@ -252,25 +250,27 @@ export function CombOutlinePane({
         searchRef={searchRef}
         onQuery={onQuery}
         onPickState={onPickState}
-        onMarkAllRead={() => {
-          if (isBulkAllowed) onMarkAllRead();
-        }}
-        onReviewSettle={isBulkAllowed ? reviewSettle : undefined}
-        // Counted only while the menu shows it.
-        eligibleSettleCount={
-          displayMenuOpen && isBulkAllowed ? bulkSettle.countEligible(viewScope) : undefined
-        }
-        onResetLayout={() => settings.setWidth(OUTLINE_WIDTH.initial)}
         onClearAll={onClearAllFilters}
-        onApplyQueryAndState={(text, state) => onPickState(state, text)}
         onMoveToOutline={onMoveToOutline}
-        displayMenuOpen={displayMenuOpen}
-        onDisplayMenuOpenChange={onDisplayMenuOpenChange}
-        hasCollapsibleGroups={rows.some((row) => row.kind === "group")}
-        hasCustomExpansion={hasCustomExpansion}
-        onExpandAll={onExpandAll}
-        onCollapseAll={onCollapseAll}
-        onResetExpansion={onResetExpansion}
+        displayMenu={
+          <DisplayMenu
+            settings={settings}
+            unreadCount={isBulkAllowed ? unread : 0}
+            onMarkAllRead={onMarkAllRead}
+            onReviewSettle={isBulkAllowed ? () => bulkSettle.openReview(viewScope) : undefined}
+            eligibleSettleCount={
+              displayMenuOpen && isBulkAllowed ? bulkSettle.countEligible(viewScope) : undefined
+            }
+            onResetLayout={() => settings.setWidth(OUTLINE_WIDTH.initial)}
+            open={displayMenuOpen}
+            onOpenChange={onDisplayMenuOpenChange}
+            hasCollapsibleGroups={rows.some((row) => row.kind === "group")}
+            hasCustomExpansion={hasCustomExpansion}
+            onExpandAll={onExpandAll}
+            onCollapseAll={onCollapseAll}
+            onResetExpansion={onResetExpansion}
+          />
+        }
       />
       <DraftsStrip projectsByKey={data.projectsByKey} />
       <Outline
@@ -516,7 +516,14 @@ function NoThreads({
       {elsewhere || newThread !== null ? (
         <div className="flex max-w-full flex-wrap justify-center gap-2">
           {elsewhere ? (
-            <Button size="sm" variant="outline" onClick={onEverywhere}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                outlineFocusTarget()?.focus({ preventScroll: true });
+                onEverywhere();
+              }}
+            >
               Clear filters
             </Button>
           ) : null}

@@ -261,7 +261,7 @@ describe("theme tokens", () => {
     const style = injectStyle(`html:root {
       --background: rgb(0 0 0) !important;
       --card: rgb(255 255 255 / 0.5) !important;
-      --surface-raised: color-mix(in srgb, white 50%, transparent) !important;
+      --primary: color-mix(in srgb, white 50%, transparent) !important;
       --info: oklch(from rgb(0 0 255) l c h) !important;
       --contrast-foreground: !important;
       --foreground: rgb(1 2 3) !important;
@@ -273,7 +273,7 @@ describe("theme tokens", () => {
       dark: true,
       background: "#000000",
       card: "#808080",
-      raised: "#bfbfbf",
+      primary: "#969696",
       info: "#0000ff",
       foreground: "#010203",
       success: "#5eead4",

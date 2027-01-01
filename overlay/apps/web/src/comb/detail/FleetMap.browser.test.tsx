@@ -468,6 +468,22 @@ describe("FleetMap browser interactions", () => {
 
     pick(/^Busy work/u);
     await expectChats("Busy work");
+    await draft.click();
+    await userEvent.keyboard("ple");
+    // It finishes, and with it the last live thread. A chat in use must not close for that, or the
+    // rest of the reply would run the shortcuts of the map.
+    const busy = (state: CombState) =>
+      makeData([makeThread("busy", "Busy work", ACCOUNT_CODEX, "alpha", state)]);
+    await mounted.update(busy("unread"), () => null);
+    await userEvent.keyboard("at");
+    await expect.element(draft).toHaveValue("pleat");
+    await expect.element(draft).toHaveFocus();
+    await expect.element(screen.getByText("0 threads", { exact: true })).toBeVisible();
+    await mounted.update(busy("snoozed"), () => null);
+    await expectChats();
+    await mounted.update(makeData(URGENT_FLEET), () => null);
+    pick(/^Busy work/u);
+    await expectChats("Busy work");
     // Off the map and back, the thread must not start its chat again.
     await mounted.update(makeData(URGENT_FLEET.slice(0, 2)), () => null);
     await expectChats();

@@ -1,7 +1,7 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 
 import { launchProjectKey } from "../launch/resolveLaunchTarget";
-import { verifiedGithubRepo } from "./githubInbox";
+import { githubRepoOf } from "./githubInbox";
 import {
   compareKeys,
   countOf,
@@ -63,7 +63,6 @@ export const isCurrentWeek = ({ endDate }: WeekRange, nowMs: number): boolean =>
 };
 
 interface GithubShippingUrls {
-  readonly profile: string;
   readonly open: string;
   readonly merged: string;
 }
@@ -72,7 +71,6 @@ interface GithubShippingUrls {
 export function githubShippingUrls(login: string): GithubShippingUrls | null {
   if (!LOGIN_PATTERN.test(login)) return null;
   return {
-    profile: `https://github.com/${login}`,
     open: `https://github.com/pulls?q=is%3Apr+is%3Aopen+author%3A${login}`,
     merged: `https://github.com/pulls?q=is%3Apr+is%3Amerged+author%3A${login}`,
   };
@@ -102,8 +100,7 @@ export function matchShippingRepoProjects(
   const name = repo.toLowerCase();
   const matching = projects
     .filter(
-      (project) =>
-        project.archivedAt == null && verifiedGithubRepo(project)?.toLowerCase() === name,
+      (project) => project.archivedAt == null && githubRepoOf(project)?.toLowerCase() === name,
     )
     .toSorted((a, b) => compareKeys(launchProjectKey(a), launchProjectKey(b)));
   const keys = matching.map(launchProjectKey);

@@ -154,7 +154,7 @@ export function CombHomeComposer({
         text: draft.text,
         setText: newThread.setText,
         busy: newThread.dispatching,
-        replaced: newThread.canRestoreDraft,
+        replaced: draft.replaced !== null,
         restoreDraft: newThread.restoreDraft,
         projects: data.projects,
         selectedProject: project,

@@ -1,12 +1,8 @@
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 
-import {
-  readLocalStorageValue,
-  useLocalStorage,
-  writeLocalStorageValue,
-} from "../hooks/useLocalStorage";
 import { KNOWN_CUTS } from "./cuts";
+import { createVersionedStorage, isRecord } from "./detail/versionedStorage";
 import {
   COMB_DIMENSIONS,
   COMB_SORTS,
@@ -41,7 +37,6 @@ export interface CombSettings {
 }
 
 export const COMB_SETTINGS_STORAGE_KEY = "t3comb:settings:v1";
-export const COMB_SETTINGS_REJECTED_STORAGE_KEY = `${COMB_SETTINGS_STORAGE_KEY}:rejected`;
 export const HOME_CUT_ID = "now";
 /** Groups come and go, so the oldest choices are dropped past this. */
 const FLIPPED_MAX = 100;
@@ -69,8 +64,6 @@ const isStoredCut: (value: unknown) => value is CombCut = Schema.is(StoredCut);
 const isWidths = Schema.is(Schema.Struct({ threads: StoredWidth }));
 const isDimension = Schema.is(Dimension);
 const isOverride = Schema.is(Schema.Tuple([Schema.String, Schema.Boolean]));
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 export interface CombStore {
   /** Cuts with edits, by cut id. */
@@ -269,43 +262,20 @@ export function toggleFilterKey(
   });
 }
 
-/** Copies a stored value that is about to lose something. False when no copy could be made. */
-function keepRejected(): boolean {
-  try {
-    const text = window.localStorage.getItem(COMB_SETTINGS_STORAGE_KEY);
-    if (text !== null) window.localStorage.setItem(COMB_SETTINGS_REJECTED_STORAGE_KEY, text);
-    return true;
-  } catch (error) {
-    console.error("[COMB] Could not keep the unreadable settings.", error);
-    return false;
-  }
-}
+const storage = createVersionedStorage({
+  key: COMB_SETTINGS_STORAGE_KEY,
+  version: 1,
+  decode: (raw) => {
+    const { store, complete } = decodeCombStore(raw);
+    return { value: store, complete };
+  },
+});
 
-/** The only way settings are written. Without a copy of what it would drop, it writes nothing. */
-export function updateCombStore(change: (store: CombStore) => CombStore): void {
-  const raw = readLocalStorageValue<unknown, unknown>(
-    COMB_SETTINGS_STORAGE_KEY,
-    null,
-    Schema.Unknown,
-  );
-  const { store, complete } = decodeCombStore(raw);
-  const next = change(store);
-  if (next === store) return;
-  // Null is an empty key, or text that is not even JSON.
-  if ((!complete || raw === null) && !keepRejected()) return;
-  writeLocalStorageValue<unknown, unknown>(COMB_SETTINGS_STORAGE_KEY, next, null, Schema.Unknown, {
-    keepRejected: true,
-  });
-}
-
-export function useCombStore(): CombStore {
-  const [raw] = useLocalStorage<unknown, unknown>(COMB_SETTINGS_STORAGE_KEY, null, Schema.Unknown);
-  return decodeCombStore(raw).store;
-}
+export const updateCombStore = storage.update;
 
 /** `cutId` comes from the address; null opens the cut used last. */
 export function useCombSettings(cutId: string | null): CombSettings {
-  const store = useCombStore();
+  const { value: store } = storage.useStored();
   const cut = openCut(store, cutId);
   const { id } = cut;
   const dimension = cut.groupBy[0];

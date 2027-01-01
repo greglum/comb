@@ -28,7 +28,7 @@ export function Dot({ color }: { readonly color: string }) {
   );
 }
 
-export function NeighborList({
+function NeighborList({
   neighbors,
   colorOf,
   onPick,

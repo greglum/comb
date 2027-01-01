@@ -135,7 +135,7 @@ export function NewThreadNotices({
             </>
           }
         >
-          Launch status uncertain
+          The last thread may have started
         </Notice>
       )}
       {newThread.replaced ? (

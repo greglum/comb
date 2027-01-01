@@ -1,4 +1,3 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type AtomCommandResult,
@@ -7,8 +6,7 @@ import {
   isAtomCommandOutcomeUnknown,
   settlePromise,
 } from "@t3tools/client-runtime/state/runtime";
-import type { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import {
   deriveComposerSendTitle,
@@ -16,7 +14,7 @@ import {
   snapshotComposerSend,
 } from "../../components/ChatView.logic";
 import type { MessageResolver } from "../../i18n/messages";
-import { newMessageId, newThreadId } from "../../lib/utils";
+import { newMessageId } from "../../lib/utils";
 import type { startComposerTurn } from "../../state/threads";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
 import type { LaunchTargetResolution, ResolvedLaunchTarget } from "./resolveLaunchTarget";
@@ -30,13 +28,11 @@ export type LaunchRevalidation =
   | { readonly status: "stale"; readonly reason: string };
 
 export type LaunchCombNewThreadResult =
-  | { readonly ok: true; readonly threadKey: string; readonly threadRef: ScopedThreadRef }
+  | { readonly ok: true }
   | {
       readonly ok: false;
       readonly kind: "cancelled" | "blocked" | "stale" | "failed" | "uncertain";
       readonly reason?: string;
-      /** Only for `uncertain`: the thread that may exist. */
-      readonly threadKey?: string;
     };
 
 export interface LaunchCombNewThreadInput {
@@ -50,10 +46,11 @@ export interface LaunchCombNewThreadInput {
    * send came from. Runs right before the dispatch, after any approval dialog.
    */
   readonly revalidate: () => LaunchRevalidation | Promise<LaunchRevalidation>;
+  /** The thread to start. Sending the same one twice starts it once. */
+  readonly threadId: ThreadId;
+  /** Runs right before the message leaves. From then on the thread may exist. */
+  readonly onSent: () => void;
   readonly ensureLayoutApproved?: typeof ensureWorktreeLayoutApproved;
-  readonly createThreadId?: () => ThreadId;
-  readonly createMessageId?: () => MessageId;
-  readonly nowIso?: () => string;
 }
 
 const STALE_REASON = "The launch settings changed. Review them and send again.";
@@ -174,18 +171,19 @@ export async function launchCombNewThread(
 
   const { baseBranchForWorktree } = planFirstTurn(target, text);
   const title = deriveComposerSendTitle(snapshot, messages);
-  const threadRef = scopeThreadRef(target.environmentId, (input.createThreadId ?? newThreadId)());
-  const threadKey = scopedThreadKey(threadRef);
-  const createdAt = (input.nowIso ?? (() => new Date().toISOString()))();
+  const { threadId } = input;
+  const createdAt = new Date().toISOString();
   const { modelSelection, runtimeMode, interactionMode } = target;
   let sent = false;
   const settled = await settlePromise(() =>
     input.startTurn({
       environmentId: target.environmentId,
       input: {
-        threadId: threadRef.threadId,
+        // The server answers a command it has already run with the first result.
+        commandId: CommandId.make(`comb-launch:${threadId}`),
+        threadId,
         message: {
-          messageId: (input.createMessageId ?? newMessageId)(),
+          messageId: newMessageId(),
           role: "user",
           text,
           attachments: [],
@@ -225,19 +223,19 @@ export async function launchCombNewThread(
         waitForSession: true,
         onSent: () => {
           sent = true;
+          input.onSent();
         },
       },
     }),
   );
   const result = settled._tag === "Success" ? settled.value : settled;
-  if (result._tag === "Success") return { ok: true, threadKey, threadRef };
+  if (result._tag === "Success") return { ok: true };
   // Before it was sent, a lost connection means that no thread was made.
   if (sent && isAtomCommandOutcomeUnknown(result)) {
     return {
       ok: false,
       kind: "uncertain",
       reason: "The thread may have started. Check the list before you send again.",
-      threadKey,
     };
   }
   return {

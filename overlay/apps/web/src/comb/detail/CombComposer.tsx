@@ -93,8 +93,6 @@ export function CombComposer({
       selectionStart,
       selectionEnd,
       ghostText: ghost.text,
-      // An open menu holds the focus, so its keys never get here.
-      popoverOpen: false,
     });
     if (action === "ignore") return;
     event.preventDefault();

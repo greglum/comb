@@ -106,7 +106,7 @@ export function installAppCss(stack: DisposableStack | AsyncDisposableStack): vo
  * Stores the open cut, and any other part of the stored settings as it is written there, such as
  * `widths` or `expansion`. Disposing clears all of `localStorage`.
  */
-export function seedCombSettings(
+function seedCombSettings(
   stack: DisposableStack | AsyncDisposableStack,
   cut: Partial<CombCut> = {},
   stored: Readonly<Record<string, unknown>> = {},
@@ -175,7 +175,7 @@ export interface CombHarnessProps extends Omit<CombProvidersProps, "children"> {
 }
 
 /** Comb as its page mounts it, over given data in place of the app's own. */
-export function CombHarness({
+function CombHarness({
   data: given,
   actions,
   onThreads,

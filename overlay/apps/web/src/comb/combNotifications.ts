@@ -2,7 +2,8 @@
 /**
  * What Comb tells the user happened in a thread, kept in `localStorage`. The store holds the
  * events; the observer turns raw thread rows into them, with the rules of
- * `ThreadNotificationCoordinator`. Read and dismissed here never touch the thread's own state.
+ * `ThreadNotificationCoordinator`. Read and dismissed here never touch the thread's own state, but
+ * opening the thread, on any device, reads what happened in it.
  */
 import {
   presentThreadShell,
@@ -324,6 +325,14 @@ export function createCombNotificationStore(options: {
       const readAt = options.now();
       updateItems((item) => (isUnreadNotification(item) ? { ...item, readAt } : item));
     },
+    /** Opening a thread shows what happened in it until then. Takes the last visits by thread key. */
+    markVisited: (visits: ReadonlyMap<string, number>) => {
+      const isSeen = (item: CombNotificationItem) =>
+        isUnreadNotification(item) && item.occurredAt <= (visits.get(item.threadKey) ?? -Infinity);
+      if (!snapshot.items.some(isSeen)) return;
+      const readAt = options.now();
+      updateItems((item) => (isSeen(item) ? { ...item, readAt } : item));
+    },
     /** Drops every item, unread ones too, and remembers that they were seen. */
     clearHistory: () =>
       update((state) => (state.items.length === 0 ? state : { ...state, items: [] })),
@@ -361,6 +370,7 @@ export const {
   markRead,
   dismiss,
   markAllRead,
+  markVisited,
   clearHistory,
 } = store;
 
@@ -622,7 +632,7 @@ export interface CombThreadSnapshot {
 /** Watches one environment's thread rows. Feed it live snapshots only, and pause it between them. */
 export function createCombNotificationObserver(options: {
   readonly environmentId: EnvironmentId;
-  readonly store: Pick<CombNotificationStore, "recordEvents" | "getGuestSequence">;
+  readonly store: Pick<CombNotificationStore, "recordEvents" | "getGuestSequence" | "markVisited">;
   readonly now: () => number;
   /** False while the user wants alerts only when needed. */
   readonly notifyOnCompletion: () => boolean;
@@ -662,6 +672,16 @@ export function createCombNotificationObserver(options: {
     };
   };
 
+  const markVisited = (states: ReadonlyArray<ObservedThread>) =>
+    options.store.markVisited(
+      new Map(
+        states.map(({ thread }) => [
+          `${environmentId}:${thread.id}`,
+          Date.parse(thread.lastVisitedAt ?? ""),
+        ]),
+      ),
+    );
+
   const gate = createThreadNotificationGate<ThreadId>((threadId, gateKind) => {
     const state = previous.get(threadId);
     if (state === undefined) return;
@@ -674,8 +694,12 @@ export function createCombNotificationObserver(options: {
     if (kind === null || (kind === "completed" && !options.notifyOnCompletion())) return;
     const event = eventOf(kind, state, live);
     if (event === null) return;
-    if (batch === null) options.store.recordEvents([event]);
-    else batch.push(event);
+    if (batch !== null) {
+      batch.push(event);
+      return;
+    }
+    options.store.recordEvents([event]);
+    markVisited([state]);
   });
 
   return {
@@ -740,6 +764,7 @@ export function createCombNotificationObserver(options: {
       batch = null;
       options.store.recordEvents(seeds);
       options.store.recordEvents(events);
+      markVisited(changed.map(([, state]) => state));
     },
     /** While the rows are stale. What changed meanwhile is caught by the next `observe`. */
     pause(): void {

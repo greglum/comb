@@ -10,7 +10,7 @@ import type { AccountCapacity } from "./accountCapacity";
 import { neighborRoleLabel } from "./FleetMapActions";
 import { FleetMapAnchoredInspector } from "./FleetMapAnchoredInspector";
 import type { CapacityDockAccount } from "./FleetMapCapacityDock";
-import type { NeighborEntry } from "./fleetMapGraph";
+import { compareText, type NeighborEntry } from "./fleetMapGraph";
 import { EMPTY_COPY, type EmptyReason, SCOPE_LABELS } from "./FleetMapHud";
 import { FleetMapBranchBar } from "./FleetMapInspector";
 import { buildMapPalette } from "./fleetMapPalette";
@@ -142,8 +142,6 @@ export function providerBounds(
   // Never null, as the node itself is always in it.
   return boundsInDepth(members, HUB_PADDING)!;
 }
-
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function remainingHeadroomOf(item: CapacityDockAccount): number {
   const pct = item.capacity?.remainingPct ?? null;

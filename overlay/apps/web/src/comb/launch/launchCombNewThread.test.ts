@@ -1,9 +1,9 @@
-import { EnvironmentId, MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource } from "gt-react";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   launchCombNewThread,
@@ -45,6 +45,7 @@ const WORKTREE: ResolvedLaunchTarget = {
 async function launch(target: ResolvedLaunchTarget, patch: Partial<LaunchCombNewThreadInput> = {}) {
   const steps: string[] = [];
   const sent: StartTurnTarget[] = [];
+  const onSent = vi.fn();
   const {
     ensureLayoutApproved = async () => ({ status: "proceed" as const }),
     revalidate = () => ({ status: "ready" as const, target }),
@@ -55,9 +56,8 @@ async function launch(target: ResolvedLaunchTarget, patch: Partial<LaunchCombNew
     target,
     prompt: "  Fix the login bug  ",
     messages: mSource,
-    createThreadId: () => ThreadId.make("thread-1"),
-    createMessageId: () => MessageId.make("message-1"),
-    nowIso: () => "2026-12-30T00:00:00.000Z",
+    threadId: ThreadId.make("thread-1"),
+    onSent,
     ...rest,
     ensureLayoutApproved: (input) => {
       steps.push("approve");
@@ -73,14 +73,14 @@ async function launch(target: ResolvedLaunchTarget, patch: Partial<LaunchCombNew
       return startTurn(turn);
     },
   });
-  return { result, steps, input: sent[0]?.input };
+  return { result, steps, onSent, input: sent[0]?.input };
 }
 
 describe("launchCombNewThread", () => {
   it("approves, revalidates, then dispatches a worktree launch in full", async () => {
     const { result, steps, input } = await launch(WORKTREE);
     expect(steps).toEqual(["approve", "revalidate", "dispatch"]);
-    expect(result).toMatchObject({ ok: true, threadRef: { threadId: "thread-1" } });
+    expect(result).toEqual({ ok: true });
     const settings = {
       modelSelection: WORKTREE.modelSelection,
       runtimeMode: "approval-required",
@@ -88,6 +88,9 @@ describe("launchCombNewThread", () => {
     };
     expect(input).toMatchObject({
       ...settings,
+      // The server runs a repeated command once, so both stay the same for one thread.
+      threadId: "thread-1",
+      commandId: "comb-launch:thread-1",
       message: { text: "Fix the login bug", role: "user" },
       titleSeed: "Fix the login bug",
       waitForSession: true,
@@ -186,9 +189,11 @@ describe("launchCombNewThread", () => {
         return lost;
       },
     });
-    expect(after.result).toMatchObject({ kind: "uncertain", threadKey: expect.any(String) });
+    expect(after.result).toMatchObject({ kind: "uncertain" });
+    expect(after.onSent).toHaveBeenCalledOnce();
     const before = await launch(LOCAL, { startTurn: async () => lost });
     expect(before.result).toMatchObject({ kind: "failed", reason: "The message was not sent." });
+    expect(before.onSent).not.toHaveBeenCalled();
     const thrown = await launch(LOCAL, {
       startTurn: () => {
         throw new Error("Broken");

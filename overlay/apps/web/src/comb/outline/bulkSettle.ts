@@ -26,9 +26,17 @@ export function isSafeToBulkSettle(thread: CombThread): boolean {
   );
 }
 
-/** Settling clears a manual place in the list, so a thread that has one is left out. */
+/**
+ * Settling clears a manual place in the list, so a thread that has one is left out. So is a read
+ * thread whose plan still waits for an answer, which the sidebar marks "Plan Ready".
+ */
 export function isShellSafeToBulkSettle(shell: ThreadShell | null): boolean {
-  return shell !== null && shell.settledOverride !== "settled" && shell.activeOrderKey == null;
+  return (
+    shell !== null &&
+    shell.settledOverride !== "settled" &&
+    shell.activeOrderKey == null &&
+    !(shell.interactionMode === "plan" && shell.hasActionableProposedPlan)
+  );
 }
 
 export type BulkSettleCohortId = "quiet7d" | "mergedPr" | "allEligible";
@@ -43,7 +51,7 @@ export const BULK_SETTLE_COHORTS: ReadonlyArray<{
 ];
 
 /** A thread can stand in several groups. The first place wins. */
-export function dedupeThreadsByKey(threads: ReadonlyArray<CombThread>): ReadonlyArray<CombThread> {
+function dedupeThreadsByKey(threads: ReadonlyArray<CombThread>): ReadonlyArray<CombThread> {
   const seen = new Set<string>();
   return threads.filter(({ key }) => !seen.has(key) && seen.add(key));
 }
@@ -111,18 +119,17 @@ export function revalidateCandidateBeforeDispatch(input: {
   readonly connected: boolean;
   readonly configLoaded: boolean;
   readonly inScope: boolean;
-}): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+}): boolean {
   const { candidate, liveThread, shell } = input;
-  const no = (reason: string) => ({ ok: false, reason }) as const;
-  if (liveThread == null || shell === null) return no("No longer available");
-  if (!input.inScope) return no("No longer in this view");
-  if (!input.connected) return no("Its environment is not connected");
-  if (!input.configLoaded) return no("Its environment is still loading");
-  if (liveThread.activityAt !== candidate.activityAt) return no("Has new activity");
-  if (!isSafeToBulkSettle(liveThread) || !isShellSafeToBulkSettle(shell)) {
-    return no("No longer eligible");
-  }
-  return { ok: true };
+  return (
+    liveThread != null &&
+    input.inScope &&
+    input.connected &&
+    input.configLoaded &&
+    liveThread.activityAt === candidate.activityAt &&
+    isSafeToBulkSettle(liveThread) &&
+    isShellSafeToBulkSettle(shell)
+  );
 }
 
 /** The open thread is left for the user to pick. */

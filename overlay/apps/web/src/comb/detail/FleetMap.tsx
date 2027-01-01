@@ -140,11 +140,20 @@ function MapStage({
         data.threads.filter((_, i) => days[i]! < range[0] || days[i]! > range[1]).map((t) => t.key),
       )
     : undefined;
+  const chatting = liveDrawerOpen
+    ? data.threads.find(({ key }) => `thread:${key}` === selectedId)
+    : undefined;
+  // Its own progress must not take away a chat that the user may be typing in. Settle and Snooze do.
+  const keptKey =
+    chatting === undefined || chatting.state === "settled" || chatting.state === "snoozed"
+      ? undefined
+      : chatting.key;
   const filters: FleetMapFilters = {
     scope,
     providerKey,
     accountKey,
     modelKey,
+    keptKey,
     ...(contextKeys ? { contextKeys } : {}),
   };
   const filtered =
@@ -158,6 +167,7 @@ function MapStage({
   // Without a filter, all idle accounts are worth a map even when there is no thread.
   const empty =
     built.matching === 0 &&
+    keptKey === undefined &&
     (!data.ready ||
       (!keepsIsolatedHub && (filtered || scope !== "all" || built.nodes.length === 0)));
   const scene = empty ? emptyScene(mode) : built;

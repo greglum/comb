@@ -53,7 +53,7 @@ import {
   useEnvironmentProvidersIgnoringCheckedAt,
 } from "../state/environments";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
-import { isSafeGithubRepo, verifiedGithubRepo } from "./detail/githubInbox";
+import { githubRepoOf, isSafeGithubRepo } from "./detail/githubInbox";
 import { NO_PROJECT_LABEL } from "./labels";
 import { assignMachineColorSlots } from "./outline/machineTone";
 import type {
@@ -399,7 +399,7 @@ export function combThreads(input: {
         key: projectKey,
         label: project?.title ?? NO_PROJECT_LABEL,
       },
-      repo: verifiedGithubRepo(project),
+      repo: githubRepoOf(project),
       environment: {
         key: environmentId,
         label: input.environmentLabels.get(environmentId) ?? environmentId,

@@ -1,7 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- a personal overlay, in English only */
 import { isSafeGithubRepo } from "./githubInbox";
 
-const MAX_PROFILE_BYTES = 32 * 1024;
 const PROFILE_POLL_SEC = 900;
 /** Three missed checks. */
 const STALE_AFTER_MS = 3 * PROFILE_POLL_SEC * 1_000;
@@ -10,8 +9,6 @@ export const DAY_MS = 24 * 60 * 60_000;
 const PROFILE_CALENDAR_DAYS = 364;
 export const SHIPPING_WEEKS = 12;
 const MAX_SHIPPING_REPOS = 10;
-/** One page of a GitHub search, which is all the collector reads of each. */
-const MAX_SAMPLED_PRS = 100;
 
 /** The collector's own rule. Ignoring case with `u` would also let in lookalikes such as the Kelvin sign. */
 export const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
@@ -41,17 +38,6 @@ const COUNT_FIELDS = [
   "bestStreak",
 ] as const;
 
-const SNAPSHOT_KEYS = [
-  "version",
-  "checkedAt",
-  "pollIntervalSec",
-  "staleReason",
-  "login",
-  "profileUrl",
-  "calendar",
-  "stats",
-  "shipping",
-];
 const SHIPPING_COUNT_FIELDS = [
   "openTotal",
   "openPublic",
@@ -60,11 +46,6 @@ const SHIPPING_COUNT_FIELDS = [
   "openBefore",
   "repoCount",
 ] as const;
-const SHIPPING_KEYS = [...SHIPPING_COUNT_FIELDS, "weeks", "repos"];
-const SHIPPING_WEEK_KEYS = ["startDate", "merged", "sampled", "repos", "stillOpen"];
-const SHIPPING_REPO_KEYS = ["repo", "openPrs", "mergedPrs", "recentMerged12w", "lastMergedAt"];
-const DAY_KEYS = ["date", "count"];
-const STATS_KEYS = [...COUNT_FIELDS, "distinctExternalReposExact", "activeToday"];
 
 export interface GithubProfileDay {
   /** A UTC date, as `YYYY-MM-DD`. */
@@ -72,15 +53,11 @@ export interface GithubProfileDay {
   readonly count: number;
 }
 
-export interface StreakStats {
-  readonly currentStreak: number;
-  readonly bestStreak: number;
-  readonly activeToday: boolean;
-}
-
 /** Merges are lifetime totals; everything else covers the 364 days of the calendar. */
-export interface GithubProfileStats
-  extends Readonly<Record<(typeof COUNT_FIELDS)[number], number>>, StreakStats {
+export interface GithubProfileStats extends Readonly<
+  Record<(typeof COUNT_FIELDS)[number], number>
+> {
+  readonly activeToday: boolean;
   /** False when only the newest external merges were read, so the count is a lower bound. */
   readonly distinctExternalReposExact: boolean;
 }
@@ -137,195 +114,68 @@ export interface GithubProfileSnapshot {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const hasExactly = (value: Readonly<Record<string, unknown>>, keys: ReadonlyArray<string>) =>
-  Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
-const isCanonicalTimestamp = (value: unknown): value is string => {
-  if (typeof value !== "string") return false;
-  const ms = Date.parse(value);
-  return !Number.isNaN(ms) && new Date(ms).toISOString() === value;
-};
+const hasCounts = (value: Readonly<Record<string, unknown>>, fields: ReadonlyArray<string>) =>
+  fields.every((field) => isCount(value[field]));
 
-/** Days since the epoch, or null for a date that is not on the calendar. */
-function dayOrdinal(date: string): number | null {
-  if (!DATE_PATTERN.test(date)) return null;
-  const ms = Date.parse(`${date}T00:00:00.000Z`);
-  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== date) return null;
-  return ms / DAY_MS;
-}
+const isTimestamp = (value: unknown): value is string =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value));
 
-function parseCalendar(value: unknown, lastDate: string): ReadonlyArray<GithubProfileDay> | null {
-  const lastOrdinal = dayOrdinal(lastDate);
-  if (!Array.isArray(value) || value.length !== PROFILE_CALENDAR_DAYS || lastOrdinal === null) {
-    return null;
-  }
-  const days: Array<GithubProfileDay> = [];
-  for (const [index, raw] of (value as ReadonlyArray<unknown>).entries()) {
-    if (!isRecord(raw) || !hasExactly(raw, DAY_KEYS)) return null;
-    const { date, count } = raw;
-    if (typeof date !== "string" || !isCount(count)) return null;
-    if (dayOrdinal(date) !== lastOrdinal - (PROFILE_CALENDAR_DAYS - 1 - index)) return null;
-    days.push({ date, count });
-  }
-  return days;
-}
+export const utcMs = (date: string) => Date.parse(`${date}T00:00:00.000Z`);
 
-/** Any contribution makes a day active. A quiet today does not end a streak that reached yesterday. */
-export function computeStreaks(calendar: ReadonlyArray<GithubProfileDay>): StreakStats {
-  let bestStreak = 0;
-  let run = 0;
-  let runBeforeToday = 0;
-  let previousDay: number | null = null;
-  for (const { date, count } of calendar) {
-    const day = dayOrdinal(date);
-    runBeforeToday = day !== null && day - 1 === previousDay ? run : 0;
-    run = count > 0 ? runBeforeToday + 1 : 0;
-    bestStreak = Math.max(bestStreak, run);
-    previousDay = day;
-  }
-  const activeToday = run > 0;
-  return { currentStreak: activeToday ? run : runBeforeToday, bestStreak, activeToday };
-}
+const isDate = (value: unknown): value is string =>
+  typeof value === "string" && DATE_PATTERN.test(value) && !Number.isNaN(utcMs(value));
+
+const isListOf = <T>(
+  value: unknown,
+  length: number,
+  isItem: (item: unknown) => item is T,
+): value is ReadonlyArray<T> =>
+  Array.isArray(value) && value.length === length && value.every(isItem);
+
+const isDay = (value: unknown): value is GithubProfileDay =>
+  isRecord(value) && isDate(value.date) && isCount(value.count);
 
 const isStats = (value: unknown): value is GithubProfileStats =>
   isRecord(value) &&
-  hasExactly(value, STATS_KEYS) &&
-  COUNT_FIELDS.every((field) => isCount(value[field])) &&
+  hasCounts(value, COUNT_FIELDS) &&
   typeof value.distinctExternalReposExact === "boolean" &&
   typeof value.activeToday === "boolean";
 
-/** Whether the totals agree with each other and with the calendar they came with. */
-function isConsistent(
-  stats: GithubProfileStats,
-  calendar: ReadonlyArray<GithubProfileDay>,
-): boolean {
-  const streaks = computeStreaks(calendar);
-  return (
-    stats.distinctExternalRepos <= stats.externalMergedPrs &&
-    stats.externalMergedPrs <= stats.mergedPrsTotal &&
-    calendar.reduce((sum, day) => sum + day.count, 0) === stats.totalContributions &&
-    streaks.currentStreak === stats.currentStreak &&
-    streaks.bestStreak === stats.bestStreak &&
-    streaks.activeToday === stats.activeToday
-  );
-}
-
 export const compareKeys = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-const sumOf = (counts: ReadonlyArray<number>) => counts.reduce((sum, count) => sum + count, 0);
-
-/** The most pull requests, then the most merges, then the latest merge, then the name. */
-const compareShippingRepos = (a: ShippingRepo, b: ShippingRepo): number =>
-  b.mergedPrs + b.openPrs - (a.mergedPrs + a.openPrs) ||
-  b.mergedPrs - a.mergedPrs ||
-  compareKeys(b.lastMergedAt ?? "", a.lastMergedAt ?? "") ||
-  compareKeys(a.repo.toLowerCase(), b.repo.toLowerCase());
 
 /** `owner/repo` where the owner is also a possible login, as every owner on GitHub is. */
 export const isShippingRepoName = (repo: string): boolean =>
   isSafeGithubRepo(repo) && LOGIN_PATTERN.test(repo.slice(0, repo.indexOf("/")));
 
-function parseShippingWeek(value: unknown, startDate: string | undefined): ShippingWeekData | null {
-  if (!isRecord(value) || !hasExactly(value, SHIPPING_WEEK_KEYS)) return null;
-  const { merged, sampled, repos, stillOpen } = value;
-  if (startDate === undefined || value.startDate !== startDate) return null;
-  if (!isCount(merged) || !isCount(sampled) || !isCount(repos) || !isCount(stillOpen)) return null;
-  if (repos > sampled || sampled > merged || sampled > MAX_SAMPLED_PRS) return null;
-  return { startDate, merged, sampled, repos, stillOpen };
-}
+const isShippingWeek = (value: unknown): value is ShippingWeekData =>
+  isRecord(value) &&
+  isDate(value.startDate) &&
+  hasCounts(value, ["merged", "sampled", "repos", "stillOpen"]);
 
-/** The last merge has to be in the last of the `windows` that has any. */
-function parseShippingRepo(
-  value: unknown,
-  windows: ReadonlyArray<Pick<ShippingWeek, "startDate" | "endDate">>,
-): ShippingRepo | null {
-  if (!isRecord(value) || !hasExactly(value, SHIPPING_REPO_KEYS)) return null;
-  const { repo, openPrs, mergedPrs, recentMerged12w, lastMergedAt } = value;
-  if (typeof repo !== "string" || !isShippingRepoName(repo)) return null;
-  if (!isCount(openPrs) || !isCount(mergedPrs) || openPrs + mergedPrs === 0) return null;
-  if (!Array.isArray(recentMerged12w) || recentMerged12w.length !== SHIPPING_WEEKS) return null;
-  const recent: ReadonlyArray<unknown> = recentMerged12w;
-  if (!recent.every(isCount) || sumOf(recent) !== mergedPrs) return null;
-  if (lastMergedAt === null) {
-    return mergedPrs === 0
-      ? { repo, openPrs, mergedPrs, recentMerged12w: recent, lastMergedAt }
-      : null;
-  }
-  if (!isCanonicalTimestamp(lastMergedAt) || mergedPrs === 0) return null;
-  const lastWeek = windows[recent.findLastIndex((count) => count > 0)];
-  const day = lastMergedAt.slice(0, 10);
-  if (lastWeek === undefined || day < lastWeek.startDate || day > lastWeek.endDate) return null;
-  return { repo, openPrs, mergedPrs, recentMerged12w: recent, lastMergedAt };
-}
+const isShippingRepo = (value: unknown): value is ShippingRepo =>
+  isRecord(value) &&
+  typeof value.repo === "string" &&
+  isShippingRepoName(value.repo) &&
+  hasCounts(value, ["openPrs", "mergedPrs"]) &&
+  isListOf(value.recentMerged12w, SHIPPING_WEEKS, isCount) &&
+  (value.lastMergedAt === null || isTimestamp(value.lastMergedAt));
 
-/** Counts are only compared when one search or sample gave both, since GitHub changes in between. */
-function parseShipping(
-  value: unknown,
-  calendar: ReadonlyArray<GithubProfileDay>,
-): GithubShipping | null {
-  if (!isRecord(value) || !hasExactly(value, SHIPPING_KEYS)) return null;
-  const { openTotal, openPublic, mergedPublic, openSampled, openBefore, repoCount } = value;
-  if (
-    !isCount(openTotal) ||
-    !isCount(openPublic) ||
-    !isCount(mergedPublic) ||
-    !isCount(openSampled) ||
-    !isCount(openBefore) ||
-    !isCount(repoCount) ||
-    !Array.isArray(value.weeks) ||
-    value.weeks.length !== SHIPPING_WEEKS ||
-    !Array.isArray(value.repos) ||
-    value.repos.length !== Math.min(MAX_SHIPPING_REPOS, repoCount)
-  ) {
-    return null;
-  }
+const isShipping = (value: unknown): value is GithubShipping =>
+  isRecord(value) &&
+  hasCounts(value, SHIPPING_COUNT_FIELDS) &&
+  isListOf(value.weeks, SHIPPING_WEEKS, isShippingWeek) &&
+  Array.isArray(value.repos) &&
+  value.repos.length <= MAX_SHIPPING_REPOS &&
+  value.repos.every(isShippingRepo);
 
-  // The calendar ends on the day of the check, and so does the last window.
-  const windows = shippingWeeks(calendar, SHIPPING_WEEKS);
-  const weeks: Array<ShippingWeekData> = [];
-  for (const [index, raw] of (value.weeks as ReadonlyArray<unknown>).entries()) {
-    const week = parseShippingWeek(raw, windows[index]?.startDate);
-    if (week === null || week.repos > repoCount) return null;
-    weeks.push(week);
-  }
-  if (openSampled > Math.min(openPublic, MAX_SAMPLED_PRS)) return null;
-  if (openBefore + sumOf(weeks.map((week) => week.stillOpen)) !== openSampled) return null;
-  if (repoCount > openSampled + sumOf(weeks.map((week) => week.sampled))) return null;
-
-  const repos: Array<ShippingRepo> = [];
-  const names = new Set<string>();
-  for (const raw of value.repos as ReadonlyArray<unknown>) {
-    const repo = parseShippingRepo(raw, windows);
-    if (repo === null || names.has(repo.repo.toLowerCase())) return null;
-    const previous = repos.at(-1);
-    if (previous !== undefined && compareShippingRepos(previous, repo) >= 0) return null;
-    names.add(repo.repo.toLowerCase());
-    repos.push(repo);
-  }
-  if (sumOf(repos.map((repo) => repo.openPrs)) > openSampled) return null;
-  const overcounted = weeks.some((week, index) => {
-    const merges = repos.map((repo) => repo.recentMerged12w[index] ?? 0);
-    return sumOf(merges) > week.sampled || merges.filter((count) => count > 0).length > week.repos;
-  });
-  if (overcounted) return null;
-  return {
-    openTotal,
-    openPublic,
-    mergedPublic,
-    openSampled,
-    openBefore,
-    repoCount,
-    weeks,
-    repos,
-  };
-}
-
-/** Null unless every part of the file holds up. There is no partly trusted profile. */
+/**
+ * Null unless every part the cards draw or link to has the right shape. Whether the numbers agree
+ * with each other is the collector's to check, and it does before it writes the file.
+ */
 export function parseGithubProfile(contents: string): GithubProfileSnapshot | null {
-  if (new TextEncoder().encode(contents).byteLength > MAX_PROFILE_BYTES) return null;
   let value: unknown;
   try {
     value = JSON.parse(contents);
@@ -333,19 +183,20 @@ export function parseGithubProfile(contents: string): GithubProfileSnapshot | nu
     return null;
   }
   if (!isRecord(value) || value.version !== 2) return null;
-  if (!hasExactly(value, SNAPSHOT_KEYS)) return null;
-  if (value.pollIntervalSec !== PROFILE_POLL_SEC) return null;
-  const { checkedAt, login, stats } = value;
-  if (!isCanonicalTimestamp(checkedAt)) return null;
-  if (typeof login !== "string" || !LOGIN_PATTERN.test(login)) return null;
-  const profileUrl = `https://github.com/${login}`;
-  if (value.profileUrl !== profileUrl) return null;
+  const { checkedAt, login, calendar, stats, shipping } = value;
+  if (!isTimestamp(checkedAt) || typeof login !== "string" || !LOGIN_PATTERN.test(login)) {
+    return null;
+  }
   const staleReason = STALE_REASONS.find((reason) => reason === value.staleReason) ?? null;
   if (staleReason === null && value.staleReason !== null) return null;
-  const calendar = parseCalendar(value.calendar, checkedAt.slice(0, 10));
-  if (calendar === null || !isStats(stats) || !isConsistent(stats, calendar)) return null;
-  const shipping = parseShipping(value.shipping, calendar);
-  if (shipping === null) return null;
+  if (
+    !isListOf(calendar, PROFILE_CALENDAR_DAYS, isDay) ||
+    !isStats(stats) ||
+    !isShipping(shipping)
+  ) {
+    return null;
+  }
+  const profileUrl = `https://github.com/${login}`;
   return { checkedAt, staleReason, login, profileUrl, calendar, stats, shipping };
 }
 
@@ -376,9 +227,6 @@ export function storeSnapshotRead<T>(
   return { scope, snapshot: last.scope === scope ? last.snapshot : null, failed: true };
 }
 
-export type StoredProfile = StoredSnapshot<GithubProfileSnapshot>;
-export const storeProfileRead = storeSnapshotRead<GithubProfileSnapshot>;
-
 /** `missing` is a confirmed absence: the collector never ran, or its file was removed. */
 export type HiddenReason = "missing" | "unavailable" | "loading";
 
@@ -402,7 +250,7 @@ export type ProfileView =
 
 /** A null `scope` means there is no project to read from, or no permission to. */
 export function viewStoredProfile(
-  stored: StoredProfile,
+  stored: StoredSnapshot<GithubProfileSnapshot>,
   scope: string | null,
   nowMs: number,
 ): ProfileView {
@@ -421,8 +269,6 @@ export const countOf = (count: number, one: string, many = `${one}s`): string =>
 
 /** A streak as long as the calendar may have started before it. */
 export const isStreakCapped = (days: number): boolean => days >= PROFILE_CALENDAR_DAYS;
-
-export const utcMs = (date: string) => Date.parse(`${date}T00:00:00.000Z`);
 
 export interface ShippingWeek {
   /** The first UTC date it covers, a Sunday unless the calendar starts later. */

@@ -19,9 +19,11 @@ import {
 import { DIMENSION_LABELS, STATE_LABELS } from "../labels";
 import {
   detectNaturalFilters,
-  lookupQueryPrefix,
+  facetTexts,
   STATE_ALIASES,
+  stateNeedle,
   tokenizeQuery,
+  typedFilter,
   type NaturalFacetIndex,
   type NaturalFilterSuggestion,
 } from "../query";
@@ -113,15 +115,10 @@ export function trailingFilterToken(query: string): {
   readonly needle: string;
   readonly tokenStart: number;
 } | null {
-  if (query.length === 0) return null;
-  const parts = tokenizeQuery(query);
-  const last = parts[parts.length - 1];
-  if (last === undefined || last.end !== query.length || last.raw.startsWith('"')) return null;
-  const colon = last.value.indexOf(":");
-  if (colon <= 0) return null;
-  const dimension = lookupQueryPrefix(last.value.slice(0, colon));
-  if (dimension === undefined) return null;
-  return { dimension, needle: last.value.slice(colon + 1), tokenStart: last.start };
+  const last = tokenizeQuery(query).at(-1);
+  if (last === undefined || last.end !== query.length) return null;
+  const filter = typedFilter(last);
+  return filter && { ...filter, tokenStart: last.start };
 }
 
 /**
@@ -291,7 +288,7 @@ function scoreState(
     score(normalizeSearchText(STATE_LABELS[state]), query),
     score(normalizeSearchText(state), query),
   ];
-  const needle = query.replace(/[\s_-]+/gu, "");
+  const needle = stateNeedle(query);
   for (const [alias, named] of STATE_ALIASES) {
     // From the start only, as `state:` itself matches, so no loose match hits an unseen name.
     if (named === state && alias.startsWith(needle)) scores.push(score(alias, needle));
@@ -438,10 +435,10 @@ function buildPrefixSuggestions(input: {
     } else {
       const ranked: RankedSearchResult<FacetIndexEntry>[] = [];
       for (const entry of entries) {
-        const score =
-          scoreFacetLabel(entry.searchValue, normalizedNeedle) ??
-          scoreFacetLabel(normalizeSearchText(entry.key), normalizedNeedle);
-        if (score !== null) {
+        const score = facetTexts(token.dimension, entry)
+          .map((text) => scoreFacetLabel(normalizeSearchText(text), normalizedNeedle))
+          .find((each) => each !== null);
+        if (score !== undefined) {
           insertRankedSearchResult(ranked, { item: entry, score, tieBreaker: entry.label }, limit);
         }
       }

@@ -254,9 +254,11 @@ function createMapController(
   const logos = createLogoLoader(() => loop.invalidate());
 
   const fitted = (): Camera => {
-    const visible = options.scene.nodes.filter(({ id }) => options.visibleIds.has(id));
-    const bounds = boundsInDepth(visible, FIT_PADDING) ?? options.scene.bounds;
-    return fitCamera(bounds, size, options.insets);
+    const { nodes } = options.scene;
+    const visible = nodes.filter(({ id }) => options.visibleIds.has(id));
+    // With every cluster hidden it fits them all, so one that comes back is in view.
+    const bounds = boundsInDepth(visible.length > 0 ? visible : nodes, FIT_PADDING);
+    return bounds === null ? loop.heading() : fitCamera(bounds, size, options.insets);
   };
   /** A fit below MIN_ZOOM stays within reach, and a pinch from there does not snap up. */
   const minScale = () =>
@@ -525,7 +527,8 @@ function createMapController(
       const cluster = options.scene.clusterById.get(clusterId);
       if (cluster === undefined) return;
       const members = [cluster.hubId, ...cluster.memberIds].flatMap((id) => visibleNode(id) ?? []);
-      const bounds = boundsInDepth(members, FIT_PADDING) ?? cluster.bounds;
+      const bounds = boundsInDepth(members, FIT_PADDING);
+      if (bounds === null) return;
       flyTo("manual", fitCamera(bounds, size, options.insets, CLUSTER_FIT_SCALE));
     },
     fitBounds: (bounds) =>

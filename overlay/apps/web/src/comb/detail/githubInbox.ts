@@ -13,8 +13,6 @@ const MIN_POLL_INTERVAL_SEC = 60;
 const MAX_POLL_INTERVAL_SEC = 24 * 60 * 60;
 
 const MAX_SUGGESTIONS = 3;
-/** The longest `owner/name` that reaches a prompt or a match. */
-const MAX_VERIFIED_REPO_CHARS = 80;
 
 const REPO_PATTERN = /^[\w.-]{1,100}\/[\w.-]{1,100}$/u;
 /** A `.` or `..` segment, which is a path and not a name. */
@@ -72,12 +70,6 @@ export function githubRepoOf(
   if (!identity.canonicalKey.toLowerCase().startsWith("github.com/")) return null;
   const repo = `${identity.owner}/${identity.name}`;
   return isSafeGithubRepo(repo) ? repo : null;
-}
-
-/** `githubRepoOf`, when it is short enough for a prompt. */
-export function verifiedGithubRepo(project: Parameters<typeof githubRepoOf>[0]): string | null {
-  const repo = githubRepoOf(project);
-  return repo !== null && repo.length <= MAX_VERIFIED_REPO_CHARS ? repo : null;
 }
 
 const cleanText = (value: string, maxChars: number): string =>
@@ -179,7 +171,7 @@ export function isInboxStale(
 }
 
 /** Reasons that involve the user personally, or work they ran, rather than a followed thread. */
-export const DIRECT_INBOX_REASONS: ReadonlySet<string> = new Set([
+const DIRECT_INBOX_REASONS: ReadonlySet<string> = new Set([
   "mention",
   "team_mention",
   "review_requested",
@@ -343,7 +335,7 @@ export function correlateInboxThreads(
   }
   for (const project of projects) {
     if (project.archivedAt != null) continue;
-    const repo = verifiedGithubRepo(project)?.toLowerCase();
+    const repo = githubRepoOf(project)?.toLowerCase();
     if (repo !== undefined && inboxRepos.has(repo)) appendTo(projectsByRepo, repo, project);
   }
   for (const matching of projectsByRepo.values()) {

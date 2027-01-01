@@ -44,7 +44,7 @@ const ordinaryGroups = (slice: CombSlice) => slice.groups.filter((group) => !isP
 const isLive = (group: CombGroup) => LIVE_STATES.some((state) => group.counts[state] > 0);
 
 /** Whether a group stands open until the user says otherwise. */
-export function defaultGroupOpen(slice: CombSlice, group: CombGroup): boolean {
+function defaultGroupOpen(slice: CombSlice, group: CombGroup): boolean {
   if (isPinnedGroup(group)) return true;
   const ordinary = ordinaryGroups(slice);
   if (ordinary.length === 1) return true;

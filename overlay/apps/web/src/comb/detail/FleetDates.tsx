@@ -36,12 +36,16 @@ export function FleetDates({
   const bounds = draft ?? range;
   const start = Math.min(max, Math.max(min, bounds?.[0] ?? min));
   const end = Math.max(min, Math.min(max, bounds?.[1] ?? max));
+  // The slider ends where the history does, but the dates are the picked ones, also outside it.
+  const [from, to] = bounds ?? [-Infinity, Infinity];
+  const first = from === -Infinity ? Math.min(min, to) : from;
+  const last = to === Infinity ? Math.max(max, from) : to;
   const peak = Math.max(1, ...(histogram ?? []));
   return (
     <div className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span className="tabular-nums">
         {histogram ? "Last activity · " : null}
-        {stamp(start)} – {stamp(end)}
+        {stamp(first)} – {stamp(last)}
       </span>
       {children}
       <Slider.Root

@@ -26,7 +26,7 @@ import {
 } from "../../components/ui/menu";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { cn } from "../../lib/utils";
-import { QUEUE_GROUPS } from "../cuts";
+import { alwaysShowsSubagents, QUEUE_GROUPS } from "../cuts";
 import type { CombSettings } from "../combSettings";
 import { DIMENSION_LABELS, SORT_LABELS } from "../labels";
 import type { CombDimension, CombSort } from "../types";
@@ -65,19 +65,19 @@ export interface DisplayMenuProps {
   readonly unreadCount: number;
   readonly onMarkAllRead: () => void;
   /** Opens the review of what can be settled in the current view. Without it the item is left out. */
-  readonly onReviewSettle?: (() => void) | undefined;
-  readonly eligibleSettleCount?: number | undefined;
+  readonly onReviewSettle: (() => void) | undefined;
+  /** Counted only while the menu is open. */
+  readonly eligibleSettleCount: number | undefined;
   readonly onResetLayout: () => void;
-  /** Leave out to let the menu open and close by itself. */
-  readonly open?: boolean | undefined;
-  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
   /** Whether the outline has any heading that can close. */
-  readonly hasCollapsibleGroups?: boolean | undefined;
+  readonly hasCollapsibleGroups: boolean;
   /** Whether any group was opened or closed against its default. */
-  readonly hasCustomExpansion?: boolean | undefined;
-  readonly onExpandAll?: (() => void) | undefined;
-  readonly onCollapseAll?: (() => void) | undefined;
-  readonly onResetExpansion?: (() => void) | undefined;
+  readonly hasCustomExpansion: boolean;
+  readonly onExpandAll: () => void;
+  readonly onCollapseAll: () => void;
+  readonly onResetExpansion: () => void;
 }
 
 export function DisplayMenu({
@@ -89,28 +89,19 @@ export function DisplayMenu({
   onResetLayout,
   open,
   onOpenChange,
-  hasCollapsibleGroups = false,
-  hasCustomExpansion = false,
+  hasCollapsibleGroups,
+  hasCustomExpansion,
   onExpandAll,
   onCollapseAll,
   onResetExpansion,
 }: DisplayMenuProps) {
   const { cut } = settings;
   const groupBy = cut.groupBy[0];
-  const isFamily = groupBy === "agent";
+  const subagentsLocked = alwaysShowsSubagents(cut);
   const groupLabel = DIMENSION_LABELS[groupBy];
-  const canResetExpansion = hasCustomExpansion && onResetExpansion !== undefined;
-  const showExpansion =
-    hasCollapsibleGroups &&
-    (onExpandAll !== undefined || onCollapseAll !== undefined || canResetExpansion);
 
   return (
-    <Menu
-      {...(open === undefined ? {} : { open })}
-      {...(onOpenChange === undefined
-        ? {}
-        : { onOpenChange: (next: boolean) => onOpenChange(next) })}
-    >
+    <Menu open={open} onOpenChange={(next) => onOpenChange(next)}>
       <SharedTooltipTrigger
         label="Group & display options (G)"
         side="bottom"
@@ -176,14 +167,14 @@ export function DisplayMenu({
         <MenuGroup>
           <MenuGroupLabel>Show</MenuGroupLabel>
           <MenuCheckboxItem
-            checked={isFamily || cut.includeSubagents}
-            disabled={isFamily}
+            checked={subagentsLocked || cut.includeSubagents}
+            disabled={subagentsLocked}
             indicatorPlacement="end"
             onCheckedChange={(includeSubagents) => settings.editCut({ includeSubagents })}
           >
             <span className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 flex-1 truncate">Subagents</span>
-              {isFamily ? <MenuItemDetail>On in Family</MenuItemDetail> : null}
+              {subagentsLocked ? <MenuItemDetail>On for Family</MenuItemDetail> : null}
             </span>
           </MenuCheckboxItem>
           <MenuCheckboxItem
@@ -195,16 +186,12 @@ export function DisplayMenu({
           </MenuCheckboxItem>
         </MenuGroup>
         <MenuSeparator />
-        {showExpansion ? (
+        {hasCollapsibleGroups ? (
           <>
             <MenuGroup aria-label="Expansion">
-              {onExpandAll === undefined ? null : (
-                <MenuItem onClick={() => onExpandAll()}>Expand all groups</MenuItem>
-              )}
-              {onCollapseAll === undefined ? null : (
-                <MenuItem onClick={() => onCollapseAll()}>Collapse all groups</MenuItem>
-              )}
-              {canResetExpansion ? (
+              <MenuItem onClick={() => onExpandAll()}>Expand all groups</MenuItem>
+              <MenuItem onClick={() => onCollapseAll()}>Collapse all groups</MenuItem>
+              {hasCustomExpansion ? (
                 <MenuItem onClick={() => onResetExpansion()}>Reset expansion</MenuItem>
               ) : null}
             </MenuGroup>

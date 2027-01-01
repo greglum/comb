@@ -25,7 +25,7 @@ import {
   type SettledBatchEntry,
 } from "./useBulkSettleCommand";
 
-export const BATCH_CONCURRENCY = 4;
+const BATCH_CONCURRENCY = 4;
 
 export interface BulkSettleFailure {
   readonly key: string;
@@ -94,7 +94,7 @@ export async function runBulkSettleBatch(input: {
     const { ref, title } = thread;
     try {
       const live = readLive();
-      const check = revalidateCandidateBeforeDispatch({
+      const canSettle = revalidateCandidateBeforeDispatch({
         candidate,
         liveThread: live?.byKey.get(key),
         shell: adapter.readShell(ref),
@@ -102,7 +102,7 @@ export async function runBulkSettleBatch(input: {
         configLoaded: adapter.isConfigLoaded(ref.environmentId),
         inScope: live?.inScope(key) === true,
       });
-      if (!check.ok) return;
+      if (!canSettle) return;
       if (input.isThreadBusy?.(key)) {
         if (input.keepBusy) failures.push({ key, title, error: THREAD_BUSY, candidate });
         return;
@@ -122,7 +122,7 @@ export async function runBulkSettleBatch(input: {
 }
 
 /** `remaining` holds the entries that can be tried again. */
-export async function runBulkUndoBatch(input: {
+async function runBulkUndoBatch(input: {
   readonly entries: ReadonlyArray<SettledBatchEntry>;
   readonly adapter: BulkSettleCommandAdapter;
   readonly isThreadBusy?: IsThreadBusy | undefined;

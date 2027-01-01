@@ -1,5 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 import {
@@ -7,6 +7,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type ServerSettings,
 } from "@t3tools/contracts/settings";
+import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { mSource } from "gt-react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -22,7 +23,6 @@ import {
   type LaunchCombNewThreadResult,
 } from "./launchCombNewThread";
 import {
-  clearNewThreadIfRevision,
   editNewThreadText,
   EMPTY_NEW_THREAD_DRAFT,
   type LiveLaunchState,
@@ -35,9 +35,8 @@ import {
   revalidateNewThreadLaunch,
   selectNewThreadBaseBranch,
   selectNewThreadEnvMode,
-  selectNewThreadModel,
   selectNewThreadProject,
-  setUncertainThreadKey,
+  settleSentLaunch,
   tryAcquireNewThreadDispatch,
   updateNewThreadDraft,
 } from "./newThreadDrafts";
@@ -131,40 +130,79 @@ const TARGET: ResolvedLaunchTarget = {
   providerSupportsPlan: true,
 };
 const THREAD_KEY = "env-1:thread-1";
-const STARTED: LaunchCombNewThreadResult = {
-  ok: true,
-  threadKey: THREAD_KEY,
-  threadRef: { environmentId: ENV, threadId: ThreadId.make("thread-1") },
-};
+const STARTED: LaunchCombNewThreadResult = { ok: true };
+const SENT = { threadKey: THREAD_KEY, text: "go", dismissed: false };
 
 const typed = (text: string) => editNewThreadText(EMPTY_NEW_THREAD_DRAFT, text);
 const store = (change: (current: NewThreadDraftState) => NewThreadDraftState) =>
   updateNewThreadDraft(SCOPE, change);
 
+const stored = new Map<string, string>();
 beforeEach(() => {
+  stored.clear();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+  });
   resetNewThreadDraftStore();
 });
 
 describe("new thread draft", () => {
-  it("counts a revision for each edit, suggestion and restore", () => {
-    const mine = typed("mine");
-    const first = replaceNewThreadText(mine, "chip one");
-    const second = replaceNewThreadText(first, "chip two");
-    expect(second).toMatchObject({ text: "chip two", replaced: "mine", revision: 3 });
-    expect(restoreNewThreadDraft(second)).toMatchObject({
-      text: "mine",
-      replaced: null,
-      revision: 4,
-    });
-    expect(editNewThreadText(second, "chip two, edited").replaced).toBeNull();
+  it("gives back everything the user typed once a suggestion took its place", () => {
+    const second = replaceNewThreadText(replaceNewThreadText(typed("mine"), "one"), "two");
+    expect(restoreNewThreadDraft(second)).toMatchObject({ text: "mine", replaced: null });
+    // Also once the suggestion was edited, replaced again, or sent.
+    const edited = editNewThreadText(second, "two, edited");
+    expect(restoreNewThreadDraft(edited).text).toBe("mine\n\ntwo, edited");
+    const third = replaceNewThreadText(edited, "three");
+    expect(restoreNewThreadDraft(third).text).toBe("mine\n\ntwo, edited");
+    expect(restoreNewThreadDraft(editNewThreadText(second, "")).text).toBe("mine");
     expect(replaceNewThreadText(typed("  "), "chip").replaced).toBeNull();
   });
 
-  it("clears only the revision that was sent", () => {
-    const sent = typed("sent");
-    expect(clearNewThreadIfRevision(sent, sent.revision)).toMatchObject({ text: "", revision: 2 });
-    const edited = editNewThreadText(sent, "sent, and more");
-    expect(clearNewThreadIfRevision(edited, sent.revision)).toBe(edited);
+  it("keeps text with the project it was typed for, until it is gone", () => {
+    const APP_KEY = "env-1:app";
+    const API_KEY = "env-1:api";
+    const app = editNewThreadText(EMPTY_NEW_THREAD_DRAFT, "g", APP_KEY);
+    // The list is filtered to another project between two key presses.
+    expect(editNewThreadText(app, "go", API_KEY).projectKey).toBe(APP_KEY);
+    expect(editNewThreadText(app, "", API_KEY).projectKey).toBeNull();
+    const picked = selectNewThreadProject(app, APP_KEY);
+    expect(editNewThreadText(picked, "", API_KEY).projectKey).toBe(APP_KEY);
+    const replaced = replaceNewThreadText(app, "chip", API_KEY);
+    expect(editNewThreadText(replaced, "").projectKey).toBe(APP_KEY);
+  });
+
+  /** What a window reads once it has loaded again. */
+  const reload = async () => {
+    vi.resetModules();
+    return (await import("./newThreadDrafts")).readNewThreadDraft(SCOPE);
+  };
+
+  it("survives a reload, and leaves nothing behind once it is sent", async () => {
+    store((draft) => ({ ...editNewThreadText(draft, "go", "env-1:app"), sent: SENT }));
+    expect(await reload()).toEqual(readNewThreadDraft(SCOPE));
+    store((draft) => settleSentLaunch(draft, "go"));
+    expect(stored.size).toBe(0);
+    // Nor once a launch that was dismissed is cleared.
+    store((draft) => ({
+      ...editNewThreadText(draft, "go", "env-1:app"),
+      sent: { ...SENT, dismissed: true },
+    }));
+    store((draft) => editNewThreadText(draft, ""));
+    expect(stored.size).toBe(0);
+    expect(await reload()).toEqual(EMPTY_NEW_THREAD_DRAFT);
+  });
+
+  it("offers no sent text again when storage is full", async () => {
+    store((draft) => editNewThreadText(draft, "go"));
+    sessionStorage.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    store((draft) => ({ ...draft, sent: SENT }));
+    expect(readNewThreadDraft(SCOPE)).toMatchObject({ text: "go", sent: SENT });
+    expect((await reload()).text).toBe("");
   });
 
   it("drops the workspace with the project and keeps the message", () => {
@@ -174,7 +212,6 @@ describe("new thread draft", () => {
     );
     expect(selectNewThreadProject(draft, "env-1:api")).toMatchObject({
       text: "mine",
-      revision: draft.revision,
       projectKey: "env-1:api",
       envMode: null,
       baseBranch: null,
@@ -192,10 +229,10 @@ describe("new thread draft", () => {
 });
 
 describe("revalidateNewThreadLaunch", () => {
-  const check = (draft: NewThreadDraftState, live: Partial<LiveLaunchState> = {}, revision = 1) =>
+  const check = (draft: NewThreadDraftState, live: Partial<LiveLaunchState> = {}, text = "go") =>
     revalidateNewThreadLaunch({
       draft,
-      revision,
+      text,
       target: TARGET,
       workspace: WORKSPACE,
       live: { ...LIVE, ...live },
@@ -208,11 +245,13 @@ describe("revalidateNewThreadLaunch", () => {
     expect(check(typed("go"))).toEqual({ status: "ready", target: TARGET });
   });
 
-  it("reads the choices as they are now, which do not count as a revision", () => {
-    expect(check(selectNewThreadModel(typed("go"), "codex", "gpt-y"))).toMatchObject({
-      target: { modelSelection: { model: "gpt-y" } },
-    });
-    expect(check(typed("go"), {}, 0)).toMatchObject({ status: "stale" });
+  it("reads the choices as they are now, and refuses another text or project", () => {
+    expect(check({ ...typed("go"), model: { instanceId: "codex", model: "gpt-y" } })).toMatchObject(
+      {
+        target: { modelSelection: { model: "gpt-y" } },
+      },
+    );
+    expect(check(typed("go, now"))).toMatchObject({ status: "stale" });
     expect(check(selectNewThreadProject(typed("go"), "env-1:api"))).toMatchObject({
       status: "stale",
     });
@@ -252,12 +291,13 @@ describe("launchNewThreadDraft", () => {
         readLive: () => LIVE,
         ...patch,
       });
-    return { send, finish: resolve, launchThread, opened, refocus };
+    const launched = () => `env-1:${launchThread.mock.lastCall![0].threadId}`;
+    return { send, finish: resolve, launchThread, launched, opened, refocus };
   }
 
   it("sends once for a double Enter, then clears the text and opens the thread", async () => {
     store((draft) => editNewThreadText(draft, "go"));
-    const { send, finish, launchThread, opened } = start();
+    const { send, finish, launchThread, launched, opened } = start();
     const first = send();
     expect(await send()).toBe(false);
     finish(STARTED);
@@ -265,14 +305,14 @@ describe("launchNewThreadDraft", () => {
     // From the same old render, after the lock is free.
     expect(await send()).toBe(false);
     expect(launchThread).toHaveBeenCalledTimes(1);
-    expect(opened).toEqual([THREAD_KEY]);
+    expect(opened).toEqual([launched()]);
     expect(readNewThreadDraft(SCOPE).text).toBe("");
   });
 
   it("keeps text typed during the launch, and offers Open instead once Home is gone", async () => {
     using toast = vi.spyOn(toastManager, "add");
     store((draft) => editNewThreadText(draft, "go"));
-    const { send, finish, opened, refocus } = start({ isStillOnHome: () => false });
+    const { send, finish, launched, opened, refocus } = start({ isStillOnHome: () => false });
     const sending = send();
     store((draft) => editNewThreadText(draft, "next idea"));
     finish(STARTED);
@@ -284,11 +324,14 @@ describe("launchNewThreadDraft", () => {
       expect.objectContaining({ title: "Started in App" }),
     );
     toast.mock.lastCall![0].actionProps!.onClick!({} as never);
-    expect(opened).toEqual([THREAD_KEY]);
+    expect(opened).toEqual([launched()]);
   });
 
   it("stays on Home with the same choices after a background launch", async () => {
-    store((draft) => selectNewThreadModel(editNewThreadText(draft, "go"), "codex", "gpt-x"));
+    store((draft) => ({
+      ...editNewThreadText(draft, "go"),
+      model: { instanceId: "codex", model: "gpt-x" },
+    }));
     const { send, finish, opened, refocus } = start({ mode: "background" });
     finish(STARTED);
     expect(await send()).toBe(true);
@@ -297,17 +340,45 @@ describe("launchNewThreadDraft", () => {
     expect(readNewThreadDraft(SCOPE)).toMatchObject({ text: "", model: { model: "gpt-x" } });
   });
 
-  it("holds back a resend after an uncertain launch until it is cleared", async () => {
+  it("holds back a resend after an uncertain launch, then sends it to the same thread", async () => {
+    const dismiss = () =>
+      store((draft) => ({ ...draft, sent: { ...draft.sent!, dismissed: true } }));
+    const ids: string[] = [];
+    const held: (string | undefined)[] = [];
+    const { send } = start({
+      launchThread: launchCombNewThread,
+      startTurn: async ({ input }) => {
+        input.onSent?.();
+        ids.push(input.threadId);
+        // A reload from here on has to know that the message left.
+        held.push(readNewThreadDraft(SCOPE).sent?.threadKey);
+        return AsyncResult.failure(Cause.interrupt());
+      },
+    });
     store((draft) => editNewThreadText(draft, "go"));
-    const { send, finish, launchThread } = start();
-    finish({ ok: false, kind: "uncertain", threadKey: THREAD_KEY });
     expect(await send()).toBe(false);
-    expect(readNewThreadDraft(SCOPE)).toMatchObject({ text: "go", uncertainThreadKey: THREAD_KEY });
     await send();
-    expect(launchThread).toHaveBeenCalledTimes(1);
-    store((draft) => setUncertainThreadKey(draft, null));
+    expect(ids).toHaveLength(1);
+    expect(readNewThreadDraft(SCOPE).text).toBe("go");
+    dismiss();
     await send();
-    expect(launchThread).toHaveBeenCalledTimes(2);
+    expect(ids[1]).toBe(ids[0]);
+    // Another message is another thread.
+    dismiss();
+    store((draft) => editNewThreadText(draft, "go on"));
+    await send();
+    expect(ids).toHaveLength(3);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(held).toEqual(ids.map((id) => `env-1:${id}`));
+  });
+
+  it("keeps the hold of an earlier launch when a resend does not go out", async () => {
+    const sent = { ...SENT, dismissed: true };
+    store((draft) => ({ ...editNewThreadText(draft, "go"), sent }));
+    const { send, finish } = start();
+    finish({ ok: false, kind: "failed", reason: "Not sent" });
+    await send();
+    expect(readNewThreadDraft(SCOPE)).toMatchObject({ text: "go", sent });
   });
 
   describe("while the worktree approval is open", () => {
@@ -404,13 +475,13 @@ describe("prefillNewThread", () => {
     );
 
   it("moves an empty draft to the project with the prompt, and keeps the model", () => {
-    store((draft) => selectNewThreadModel(chosen("")(draft), "codex", "gpt-y"));
+    store((draft) => ({ ...chosen("")(draft), model: { instanceId: "codex", model: "gpt-y" } }));
     expect(prefill()).toBe("drafted");
     expect(readNewThreadDraft(SCOPE)).toEqual({
       ...EMPTY_NEW_THREAD_DRAFT,
       text: "Review it.",
-      revision: 1,
       projectKey: "env-1:api",
+      projectFromText: true,
       model: { instanceId: "codex", model: "gpt-y" },
     });
     // The lock is free, so nothing was sent, and a second prompt does not replace the first.
@@ -424,7 +495,7 @@ describe("prefillNewThread", () => {
     ["typed text", chosen("  mine\n")],
     ["only spaces", chosen(" \n")],
     ["text to restore", (draft) => replaceNewThreadText(chosen("mine")(draft), "")],
-    ["an uncertain launch", (draft) => setUncertainThreadKey(chosen("")(draft), THREAD_KEY)],
+    ["an uncertain launch", (draft) => ({ ...chosen("")(draft), sent: SENT })],
   ])("leaves the draft and its project alone with %s", (_name, change) => {
     store(change);
     const before = readNewThreadDraft(SCOPE);
@@ -495,6 +566,12 @@ describe("handoffNewThreadDraft", () => {
       },
     ]);
     expect(readNewThreadDraft(SCOPE).text).toBe("");
+  });
+
+  it("moves nothing while the message may already have started a thread", async () => {
+    store((draft) => ({ ...editNewThreadText(draft, "go"), sent: SENT }));
+    const { moved, inputs } = await handoff({ ok: true, draftId: "draft-1" as DraftId });
+    expect([moved, inputs]).toEqual([false, []]);
   });
 
   it("keeps the text when the full draft refused it", async () => {

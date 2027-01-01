@@ -142,6 +142,7 @@ Only read, quiet threads are eligible. Comb leaves out threads that:
 
 - need you, are working, failed, or stopped on a usage limit
 - are pinned, unread, snoozed, or placed in the list by hand
+- have a plan that waits for your answer
 - have running subagents, or an open or draft pull request
 - are in an environment that is not connected
 

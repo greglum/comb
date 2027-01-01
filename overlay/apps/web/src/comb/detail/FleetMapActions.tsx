@@ -8,10 +8,7 @@ import type { FleetMapWorkflow, MapNode } from "./fleetMapTypes";
 const ACTION_ROW = "flex min-w-0 flex-wrap items-center gap-1";
 
 /** Settling a thread stopped on a usage limit would cancel its auto-resume, so it needs the full view. */
-export function canSettleThread(
-  thread: CombThread,
-  workflow?: FleetMapWorkflow | undefined,
-): boolean {
+function canSettleThread(thread: CombThread, workflow?: FleetMapWorkflow | undefined): boolean {
   const state = shownState(thread);
   return (
     workflow?.onSettle !== undefined &&

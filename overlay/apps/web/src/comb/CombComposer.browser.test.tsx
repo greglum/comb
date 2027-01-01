@@ -172,7 +172,7 @@ async function openHome({
 }
 
 describe("Comb home composer", () => {
-  it("keeps the draft while another Home tab is open", async () => {
+  it("keeps the draft and its project while another Home tab or filter is open", async () => {
     await using stack = new AsyncDisposableStack();
     stack.defer(() => setFleetMapView({ tab: "overview" }));
     const home = stack.use(await openHome());
@@ -181,6 +181,15 @@ describe("Comb home composer", () => {
       await act(() => setFleetMapView({ tab }));
       await expect.element(home.box()).toHaveValue("build it");
     }
+    // Nor does the text move to another project when the list does.
+    await home.screen.getByRole("button", { name: "Remove filter Project: app" }).click();
+    await expect
+      .element(home.composer().getByRole("combobox", { name: "Project: app" }))
+      .toBeVisible();
+    await home.box().fill("");
+    await expect
+      .element(home.composer().getByRole("combobox", { name: "Select a project" }))
+      .toBeVisible();
   });
 
   it("fills from a chip without sending, and gives the typed text back", async () => {

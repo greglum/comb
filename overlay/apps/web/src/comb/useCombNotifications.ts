@@ -15,6 +15,7 @@ import {
   getGuestNotificationSequence,
   getCombNotifications,
   getUnreadNotificationCount,
+  markVisited,
   recordEvents,
   subscribeCombNotifications,
   type CombNotificationItem,
@@ -30,6 +31,7 @@ function createObserver(environmentId: EnvironmentId): Observer {
     environmentId,
     store: {
       recordEvents,
+      markVisited,
       getGuestSequence: getGuestNotificationSequence,
     },
     now: () => Date.now(),

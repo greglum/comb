@@ -15,13 +15,10 @@ export interface CombThemeTokens {
   readonly signature: string;
   readonly background: string;
   readonly card: string;
-  readonly raised: string;
   readonly foreground: string;
   readonly mutedForeground: string;
   readonly primary: string;
   readonly ring: string;
-  readonly warning: string;
-  readonly destructive: string;
   readonly success: string;
   readonly info: string;
   readonly infoForeground: string;
@@ -39,13 +36,10 @@ interface ResolvedColor {
 const TOKEN_VARIABLES: Readonly<Record<TokenName, readonly string[]>> = {
   background: ["--background"],
   card: ["--card"],
-  raised: ["--surface-raised"],
   foreground: ["--contrast-foreground", "--foreground"],
   mutedForeground: ["--contrast-muted-foreground", "--muted-foreground"],
   primary: ["--primary"],
   ring: ["--contrast-ring", "--ring"],
-  warning: ["--warning"],
-  destructive: ["--destructive", "--error"],
   success: ["--success"],
   info: ["--info"],
   infoForeground: ["--info-foreground", "--info"],
@@ -57,13 +51,10 @@ const VARIABLES = [...new Set(Object.values(TOKEN_VARIABLES).flat())];
 const DARK_FALLBACK: TokenColors = {
   background: "#0b0d16",
   card: "#141a2d",
-  raised: "#1a2138",
   foreground: "#f4f6fc",
   mutedForeground: "#939cb4",
   primary: "#68a8ff",
   ring: "#68a8ff",
-  warning: "#ffc24d",
-  destructive: "#ff7a70",
   success: "#5eead4",
   info: "#5be1f5",
   infoForeground: "#5be1f5",
@@ -72,13 +63,10 @@ const DARK_FALLBACK: TokenColors = {
 const LIGHT_FALLBACK: TokenColors = {
   background: "#f7f9fc",
   card: "#ffffff",
-  raised: "#ffffff",
   foreground: "#141a2b",
   mutedForeground: "#5c6680",
   primary: "#1d4ed8",
   ring: "#1d4ed8",
-  warning: "#a45a08",
-  destructive: "#cf3340",
   success: "#0f766e",
   info: "#067f9e",
   infoForeground: "#067f9e",
@@ -172,9 +160,8 @@ function readThemeTokens(): CombThemeTokens {
   };
   const background = over(parseColor(fallback.background)!.rgb, "background");
   const card = over(background, "card");
-  const raised = over(card, "raised");
   const backdrop = mixThemeRgbColors(background, card, 0.35);
-  const surfaces: Partial<Record<TokenName, ThemeRgbColor>> = { background, card, raised };
+  const surfaces: Partial<Record<TokenName, ThemeRgbColor>> = { background, card };
   const colors = Object.fromEntries(
     TOKEN_NAMES.map((name) => [name, themeRgbToHexColor(surfaces[name] ?? over(backdrop, name))]),
   ) as Record<TokenName, string>;

@@ -1,9 +1,7 @@
-import { STATE_ORDER, searchable, shownState } from "../cuts";
+import { STATE_ORDER, shownState } from "../cuts";
+import { searchable } from "../query";
 import type { CombState, CombThread } from "../types";
 import type { Bounds, LineageSet, MapEdge, MapNode, MapScene, NodeKind } from "./fleetMapTypes";
-
-/** Room around the orbs, so the outermost ones never touch the edge of the view. */
-const BOUNDS_PADDING = 48;
 
 export interface MapSearchHit {
   readonly id: string;
@@ -23,7 +21,8 @@ export interface NeighborEntry {
   readonly direction: "parent" | "child" | "peer";
 }
 
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** By code unit and not locale, so every machine ranks the same way. */
+export const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 32-bit FNV-1a, which stands in for chance so the same fleet always draws the same map. */
 export function hashString(input: string): number {
@@ -34,11 +33,8 @@ export function hashString(input: string): number {
   return hash >>> 0;
 }
 
-/** The smallest box around the orbs, with `padding` on every side. Empty without any. */
-export function boundsOfOrbs(
-  orbs: Iterable<Pick<MapNode, "x" | "y" | "radius">>,
-  padding = 0,
-): Bounds {
+/** The smallest box around the orbs. Empty without any. */
+export function boundsOfOrbs(orbs: Iterable<Pick<MapNode, "x" | "y" | "radius">>): Bounds {
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
@@ -50,12 +46,7 @@ export function boundsOfOrbs(
     bottom = Math.max(bottom, y + radius);
   }
   if (left > right) return { x: 0, y: 0, width: 0, height: 0 };
-  return {
-    x: left - padding,
-    y: top - padding,
-    width: right - left + padding * 2,
-    height: bottom - top + padding * 2,
-  };
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
 /** The node with everything above and below it, siblings left out. Null when it is not on the map. */
@@ -134,14 +125,6 @@ export function visibleNodeIds(
   }
   for (const id of providers) if (!keptProviders.has(id)) visible.delete(id);
   return visible;
-}
-
-/** The room the visible nodes take, padded like `scene.bounds`. */
-export function visibleBounds(scene: MapScene, visibleIds: ReadonlySet<string>): Bounds {
-  return boundsOfOrbs(
-    scene.nodes.filter(({ id }) => visibleIds.has(id)),
-    BOUNDS_PADDING,
-  );
 }
 
 const threadSecondary = ({ account, project }: CombThread) => `${account.label} · ${project.label}`;

@@ -335,6 +335,36 @@ describe("notification observer", () => {
     ]);
   });
 
+  it("marks an event read once its thread is opened after it, here or on another device", () => {
+    const { load } = setup();
+    const page = load();
+    const unread = () =>
+      page.store.getItems().flatMap((item) => (isUnreadNotification(item) ? [item.kind] : []));
+    page.show([thread()]);
+    page.show([thread(asks("req-1"))]);
+    expect(unread()).toEqual(["approval"]);
+    // Opened before it asked, so this says nothing about the request.
+    page.show([thread({ ...asks("req-1"), lastVisitedAt: at(ASKED - 1) })]);
+    expect(unread()).toEqual(["approval"]);
+    page.show([thread({ ...asks("req-1"), lastVisitedAt: at(ASKED) })]);
+    expect(unread()).toEqual([]);
+    expect(page.kinds()).toEqual(["approval"]);
+
+    // A later event is news again, and one that ends in the open thread is not.
+    const visited = { lastVisitedAt: at(ASKED) };
+    page.show([thread({ ...ended("failed", "run-2", ASKED + 1), ...visited })]);
+    expect(unread()).toEqual(["failed"]);
+    page.show([thread({ ...ended("completed", "run-3", NOW), lastVisitedAt: at(NOW) })]);
+    expect(unread()).toEqual([]);
+
+    // Opened on a phone while this page was closed.
+    page.show([thread({ ...asks("req-2", "command", NOW + 1), lastVisitedAt: at(NOW) })]);
+    expect(unread()).toEqual(["approval"]);
+    const reloaded = load();
+    reloaded.show([thread({ lastVisitedAt: at(NOW + 1) })]);
+    expect(reloaded.store.getUnreadCount()).toBe(0);
+  });
+
   it("records finished turns, and none that the app itself keeps quiet", () => {
     const { load, settings } = setup();
     const finish = (patch: Partial<Shell>) => {

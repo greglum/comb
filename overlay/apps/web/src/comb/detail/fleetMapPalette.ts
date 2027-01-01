@@ -91,7 +91,7 @@ const channels = (hex: string) =>
   [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
 
 /** Moves a `#RRGGBB` color toward another by `amount`, from 0 to 1. */
-export function mixHex(from: string, to: string, amount: number): string {
+function mixHex(from: string, to: string, amount: number): string {
   const target = channels(to);
   const mixed = channels(from).map((value, index) =>
     Math.round(value + (target[index]! - value) * amount)
@@ -99,10 +99,6 @@ export function mixHex(from: string, to: string, amount: number): string {
       .padStart(2, "0"),
   );
   return `#${mixed.join("")}`;
-}
-
-export function withAlpha(hex: string, alpha: number): string {
-  return `rgba(${channels(hex).join(", ")}, ${alpha})`;
 }
 
 type Oklch = NonNullable<ReturnType<typeof parseThemeColor>>["color"];

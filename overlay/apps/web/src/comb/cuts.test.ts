@@ -14,14 +14,13 @@ import {
   effectiveCut,
   facetsOf,
   holdRead,
-  parseQuery,
   prBadgeState,
   prSummaryLabel,
   sliceComb,
   spanOf,
   withSpan,
 } from "./cuts";
-import { detectNaturalFilters, narrowToState } from "./query";
+import { detectNaturalFilters, narrowToState, parseQuery } from "./query";
 import type { CombCut, CombFilter, CombState, CombThread } from "./types";
 
 const NOW = new Date(2026, 5, 15, 12).getTime();
@@ -317,6 +316,26 @@ describe("pr facet and effectiveCut", () => {
       ["Root", ["child", "root"]],
     ]);
   });
+
+  it("keeps a family filter on the same threads in every grouping, and when one settles", () => {
+    const threads = [
+      thread("root", { title: "Root" }),
+      thread("child", { parentKey: "root", rootKey: "root" }),
+      thread("alone"),
+    ];
+    const settledChild = threads.map((each) =>
+      each.key === "child" ? { ...each, state: "settled" as const } : each,
+    );
+    const filter = (key: string): CombFilter => ({ dimension: "agent", keys: [key] });
+    for (const groupBy of ["agent", "project"] as const) {
+      const cut = cutOf({ groupBy: [groupBy], filters: [filter("root")] });
+      expect(keys(slice(threads, { cut }).threads)).toEqual(["child", "root"]);
+      expect(keys(slice(settledChild, { cut }).threads)).toEqual(["root"]);
+      expect(formatFilterChip(filter("root"), buildFacetIndex(threads, NOW, cut))).toBe("Root");
+      const onTheirOwn = { ...cut, filters: [filter("~none")] };
+      expect(keys(slice(threads, { cut: onTheirOwn }).threads)).toEqual(["alone"]);
+    }
+  });
 });
 
 describe("pull request badge", () => {
@@ -385,6 +404,10 @@ describe("parseQuery and inline tokens", () => {
     expect(keys(slice(threads, { query: "proj:site proj:app" }).threads)).toEqual(["b", "c"]);
     expect(keys(slice(threads, { query: "proj:app model:sonnet" }).threads)).toEqual(["c"]);
     expect(keys(slice(threads, { query: "proj:" }).threads)).toEqual(["b", "a", "c"]);
+    // Keys hold ids nobody sees or types.
+    for (const query of ["proj:laptop", "acct:laptop"]) {
+      expect(keys(slice(threads, { query }).threads)).toEqual([]);
+    }
     expect(keys(slice(threads, { query: "fix:bug" }).threads)).toEqual(["c"]);
 
     // state: narrows after counts when input.state === null; input.state remains authoritative.
@@ -708,6 +731,8 @@ describe("detectNaturalFilters and queueSuggestions", () => {
       token: trailingFilterToken("proj:desk"),
     });
     expect(prefixed.map((item) => item.id)).toEqual(["project:desktop:lancedb"]);
+    const byId = { facetIndex: index, cut, activeState: null, query: "acct:top" };
+    expect(buildSuggestions({ ...byId, token: trailingFilterToken(byId.query) })).toEqual([]);
 
     expect(formatFilterChip({ dimension: "project", keys: ["desktop:lancedb"] }, index)).toBe(
       "LanceDB · Desktop",

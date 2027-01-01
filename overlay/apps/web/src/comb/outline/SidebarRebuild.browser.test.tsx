@@ -239,6 +239,22 @@ describe("Comb sidebar views", () => {
     await userEvent.keyboard("{End}v");
     await expect.element(comb.search).toHaveValue("riv");
     await comb.showsView("state");
+
+    // Removing a filter from the keyboard removes the button under the focus.
+    const chip = page.getByRole("button", { name: "Remove filter Project: app" });
+    (chip.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(chip).not.toBeInTheDocument();
+    await expect.element(comb.tree).toHaveFocus();
+    await comb.search.fill("nothing has this title");
+    const clear = page.getByRole("button", { name: "Clear filters" });
+    await expect.element(clear).toBeVisible();
+    (clear.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(clear).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(document.activeElement?.closest('[data-comb-column="outline"]')).not.toBeNull(),
+    );
   });
 
   it("keeps active pins on top in the user's order in every view, and each thread once", async () => {
