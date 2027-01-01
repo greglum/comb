@@ -168,6 +168,9 @@ test("sync names a missing git before the clone, and a missing pnpm before it bu
     assertFails(syncWithout("git"), "find git failed", "xcode-select --install", join(box.root, ".local/bin"));
     makeRepo(box.clone, { "upstream.ts": "upstream\n" });
     assertFails(syncWithout("pnpm"), "find pnpm failed", "brew install pnpm", dirname(process.execPath));
+    const sync = installFakeTools(box);
+    writeFileSync(join(box.root, "node-bin/pnpm"), "#!/bin/sh\necho 9.15.9\n");
+    assertFails(sync({ version: V1 }), "This is pnpm 9.15.9. Comb needs pnpm 10 or newer");
     assert.ok(!existsSync(box.buildTree));
   }));
 
@@ -193,7 +196,8 @@ function installFakeTools(box, during = "") {
   // Beside the running Node, so it wins over a real pnpm.
   mkdirSync(bin, { recursive: true });
   symlinkSync(process.execPath, join(bin, "node"));
-  script(join(bin, "pnpm"), `printf '%s' "$PATH" > "${box.root}/install-path"
+  script(join(bin, "pnpm"), `[ "$1" = i ] || { echo 12.0.0; exit 0; }
+printf '%s' "$PATH" > "${box.root}/install-path"
 mkdir -p node_modules/.bin && cp "${box.root}/effect-tsgo" "${box.root}/vp" node_modules/.bin/`);
   script(join(box.root, "effect-tsgo"), "exit 0");
   script(join(box.root, "vp"), `case "$*" in *"--project browser"*) echo "$*" >> "${box.root}/browser-runs"; [ ! -e "${box.root}/browser-fails" ] || { how="$(cat "${box.root}/browser-fails")"; case "$how" in SIG*) kill -"\${how#SIG}" $$; esac; exit "$how"; }; exit 0;; esac

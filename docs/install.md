@@ -9,7 +9,7 @@ Install, update, roll back, and remove Comb on macOS. `bin/comb` does not work o
 | You need | Details |
 | --- | --- |
 | T3 Code [**Nightly**](https://t3.codes/download?channel=nightly) | At `/Applications/T3 Code (Nightly).app`. If it is somewhere else, set `T3_COMB_APP` to its path. Stable builds do not work. |
-| Git and `pnpm` | In a folder that [Comb searches](#where-comb-looks-for-tools). |
+| Git and `pnpm` 10 or newer | In a folder that [Comb searches](#where-comb-looks-for-tools). |
 | Node 24 or newer | See [Node and pnpm versions](#node-and-pnpm-versions). |
 | About 10 GB of free disk space | About 5.7 GB for the build worktree, plus the T3 Code clone and the package cache. |
 | A T3 Code clone at `~/repos/t3code` | Made in step 1 of the [first run](#first-run). The path is set in `lib/config.mjs`. |
