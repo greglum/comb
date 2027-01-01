@@ -24,8 +24,8 @@ Recent Nightlies (such as `0.1.19-nightly.20261230.7045`) ask for Node 26.15.1 (
 
 Comb does not use your shell's `PATH`:
 
-- **Builds you start** search the folder of the Node that runs Comb, then the fnm default alias (`~/.local/share/fnm/aliases/default/bin`), `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and the macOS system folders.
-- **Background builds** pick a lasting Node from the fnm default alias, `/opt/homebrew/bin`, or `/usr/local/bin`, then search the same way.
+- **Builds you start** search the folder of the Node that runs Comb, then the fnm default alias (`~/.local/share/fnm/aliases/default/bin`), `~/.local/bin`, pnpm's own folder (`~/Library/pnpm`), `/opt/homebrew/bin`, `/usr/local/bin`, and the macOS system folders. They use your shell's proxy settings (`HTTPS_PROXY` and the like).
+- **Background builds** pick a lasting Node from the fnm default alias, `/opt/homebrew/bin`, or `/usr/local/bin`, then search the same way. They do not see your shell's proxy settings.
 
 Tools that only your shell finds, such as those from nvm, Volta, or mise, are not found unless they are also in one of these folders.
 
