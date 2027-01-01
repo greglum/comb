@@ -337,7 +337,7 @@ test("a release publishes only what passed the browser tests, and background run
     says(/^Match +nothing is published yet\. Run bin\/comb sync --browser-tests$/m, held);
     const checker = join(box.root, "effect-tsgo");
     writeFileSync(checker, "#!/bin/sh\nexit 1\n");
-    assertFails(sync({ browserTests: true }), "check");
+    assertFails(sync({ browserTests: true }), "check", "may not fit");
     writeFileSync(checker, "#!/bin/sh\nexit 0\n");
     staysBack("after a retry that failed earlier");
 
