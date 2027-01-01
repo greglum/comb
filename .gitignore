@@ -1,0 +1,15 @@
+.DS_Store
+.claude/
+node_modules/
+*.log
+*.tmp
+.tanstack/
+agent/MEMORY.md
+agent/BRIEFING.md
+agent/journal/
+github-inbox.json
+github-inbox-state.json
+github-inbox.lock
+github-profile.json
+github-profile-state.json
+github-profile.lock

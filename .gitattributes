@@ -1,0 +1,3 @@
+# A generated copy, compared by checksum, so Git must not change its line endings.
+overlay/** -text
+patches/** -text

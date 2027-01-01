@@ -1,0 +1,9 @@
+{
+  "name": "comb",
+  "description": "Comb for T3 Code: an unofficial reference custom frontend. Not affiliated with T3 Tools, Inc.",
+  "private": true,
+  "type": "module",
+  "bin": { "comb": "bin/comb" },
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}

@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// Imported here and not at the top, because lib/config.mjs throws on a bad T3_COMB_* value as it loads.
+try {
+  const { runCli } = await import("../lib/cli.mjs");
+  await runCli();
+} catch (error) {
+  console.error(`comb: ${error?.message ?? error}`);
+  process.exitCode = 1;
+}

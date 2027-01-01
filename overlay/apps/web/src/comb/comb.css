@@ -1,0 +1,195 @@
+/* On the root, so that a popover drawn outside the page has them too. Mixed in oklab, as oklch turns
+   the hue toward the tint of the text. 60% primary is what text can use in every built-in theme. */
+:root {
+  --comb-ship-ink: color-mix(in oklab, var(--primary) 60%, var(--foreground));
+  --comb-ship-0: color-mix(in oklab, var(--muted-foreground) 24%, var(--card));
+  --comb-ship-1: color-mix(in oklab, var(--comb-ship-ink) 50%, var(--card));
+  --comb-ship-2: color-mix(in oklab, var(--comb-ship-ink) 66%, var(--card));
+  --comb-ship-3: color-mix(in oklab, var(--comb-ship-ink) 83%, var(--card));
+  --comb-ship-4: var(--comb-ship-ink);
+  --comb-ship-merged: var(--comb-ship-4);
+  --comb-ship-open: var(--comb-ship-4);
+  /* Seen through and not mixed with the card, since a popover can be lighter than the card. */
+  --comb-ship-pinned: color-mix(in oklab, var(--comb-ship-merged) 35%, transparent);
+  --comb-action-ink: color-mix(in oklab, var(--primary) 60%, var(--foreground));
+  /* No theme sets the info colors, so on a raised or selected row alone they can fall below 4.5:1
+     for text and 3:1 for a mark. The text color of the theme brings them back. */
+  --comb-attention-ink: color-mix(in oklab, var(--info-foreground) 58%, var(--foreground));
+  --comb-working-ink: color-mix(in oklab, var(--info) 72%, var(--foreground));
+  /* Muted text alone falls below 4.5:1 in the model menu and on the row of a picked account. */
+  --comb-capacity-ink: color-mix(in oklab, var(--muted-foreground) 60%, var(--foreground));
+}
+
+/* The app sidebar sets its own sidebar colors, so these are worked out again inside it. All take
+   their lightness from the text of the sidebar, which moves them to the readable side of any theme:
+   dark on a light list, light on a dark one. Only the hue differs, and none is a warning color. */
+:root,
+[data-app-sidebar] {
+  --comb-machine-local: var(--sidebar-muted-foreground);
+  --comb-machine-1: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.075 175);
+  --comb-machine-2: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.085 245);
+  --comb-machine-3: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.085 295);
+  --comb-machine-4: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.075 205);
+  --comb-machine-5: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.085 150);
+  --comb-ci-pass-ink: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.07 165);
+  --comb-ci-pending-ink: color-mix(
+    in oklab,
+    var(--sidebar-muted-foreground) 60%,
+    var(--sidebar-foreground)
+  );
+  --comb-ci-fail-ink: oklch(from var(--sidebar-foreground) calc(l * 0.6 + 0.26) 0.09 345);
+}
+
+@media (forced-colors: active) {
+  :root,
+  [data-app-sidebar] {
+    --comb-machine-local: CanvasText;
+    --comb-machine-1: CanvasText;
+    --comb-machine-2: CanvasText;
+    --comb-machine-3: CanvasText;
+    --comb-machine-4: CanvasText;
+    --comb-machine-5: CanvasText;
+    --comb-ci-pass-ink: CanvasText;
+    --comb-ci-pending-ink: CanvasText;
+    --comb-ci-fail-ink: CanvasText;
+  }
+}
+
+.comb-machine-local {
+  color: var(--comb-machine-local);
+}
+
+.comb-machine-1 {
+  color: var(--comb-machine-1);
+}
+
+.comb-machine-2 {
+  color: var(--comb-machine-2);
+}
+
+.comb-machine-3 {
+  color: var(--comb-machine-3);
+}
+
+.comb-machine-4 {
+  color: var(--comb-machine-4);
+}
+
+.comb-machine-5 {
+  color: var(--comb-machine-5);
+}
+
+/* The rows of the open thread's project share one tint, each row painting its own part of it. No
+   transition, since the list reuses its rows and a recycled one would fade in from another project.
+   The row is its own stacking context, which keeps the tint above the list and under the text. */
+.comb-project-wash {
+  position: relative;
+  isolation: isolate;
+}
+
+.comb-project-wash::before {
+  position: absolute;
+  inset: 0 4px;
+  z-index: -1;
+  background: color-mix(in oklab, var(--sidebar-foreground) 3.5%, var(--sidebar));
+  content: "";
+  pointer-events: none;
+}
+
+.comb-project-wash[data-frame="header"]::before {
+  border-radius: 8px 8px 0 0;
+}
+
+.comb-project-wash[data-frame="last"]::before {
+  border-radius: 0 0 8px 8px;
+}
+
+.comb-project-wash[data-frame="only"]::before {
+  border-radius: 8px;
+}
+
+/* Where Pinned ends and the threads under no heading start. Drawn over the row and not added to its
+   height, which the list knows beforehand. A border, so that forced colors keep it. */
+.comb-bare-run-start::after {
+  position: absolute;
+  inset: 0 14px auto;
+  border-top: 1px solid color-mix(in oklab, var(--sidebar-foreground) 12%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+/* The thread grows from its pane to the window. The browser moves two pictures of it, so the chat
+   lays out once. Names are set only for the move, because a named element clips what is fixed in it. */
+html[data-comb-focus-transition] [data-comb-column="detail"] {
+  view-transition-name: comb-detail;
+}
+
+html[data-comb-focus-transition]::view-transition-group(comb-detail) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html[data-comb-focus-transition]::view-transition-old(comb-detail),
+html[data-comb-focus-transition]::view-transition-new(comb-detail) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: 50% 0;
+  overflow: clip;
+  animation-duration: 180ms;
+}
+
+html[data-comb-focus-transition]::view-transition-old(root),
+html[data-comb-focus-transition]::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+
+/* The account strip fades at an end only while more of it lies past that end. A strip that fits has
+   no scroll timeline, so both lengths stay 0px and nothing fades. */
+@property --comb-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --comb-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes comb-dock-fade {
+  0% {
+    --comb-fade-start: 0px;
+    --comb-fade-end: 24px;
+  }
+
+  10%,
+  90% {
+    --comb-fade-start: 24px;
+    --comb-fade-end: 24px;
+  }
+
+  100% {
+    --comb-fade-start: 24px;
+    --comb-fade-end: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  [data-comb-dock-fade] {
+    /* A pill that the keyboard scrolls to stops clear of the fade. */
+    scroll-padding-inline: 24px;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--comb-fade-start),
+      black calc(100% - var(--comb-fade-end)),
+      transparent
+    );
+    animation: comb-dock-fade linear both;
+    animation-timeline: scroll(self inline);
+    /* Never quite over, since Chromium holds a finished animation after the strip grows to fit. */
+    animation-range: 0% calc(100% + 0.1px);
+  }
+}

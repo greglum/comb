@@ -1,0 +1,33 @@
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index 8999090de9354118e5c4dac4ed22401ae9bfbf7c..5362a9f06fd97f421cc96802d5f7bdf40457ab4f 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -53,6 +53,7 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
+ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+ import { observeResize } from "~/lib/observeResize";
+ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
++import { CombSidebarEntry } from "../../comb/CombSidebarEntry";
+ 
+ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+   isElectron,
+@@ -380,6 +381,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+         <SidebarProviderUpdatePill />
+         <SidebarUpdateArchitectureWarning />
+       </div>
++      <CombSidebarEntry />
+       <div className={cn(isElectron && "drag-region")}>
+         <SidebarUtilityMenu />
+       </div>
+diff --git a/apps/web/src/components/sidebar/mainAppLocation.ts b/apps/web/src/components/sidebar/mainAppLocation.ts
+index 18400e36102377464d4ca23723704ea41952a8b9..7903c30268ab555f54e66a5d1b7cf67062526b65 100644
+--- a/apps/web/src/components/sidebar/mainAppLocation.ts
++++ b/apps/web/src/components/sidebar/mainAppLocation.ts
+@@ -17,7 +17,7 @@ export function isAppModalPage(pathname: string) {
+ export function isSidebarUtilityPage(pathname: string) {
+   return (
+     pathname.startsWith("/projects/") ||
+-    /^\/(pull-requests|issues|workflows|wrapped)\/?$/.test(pathname)
++    /^\/(pull-requests|issues|workflows|wrapped|comb)\/?$/.test(pathname)
+   );
+ }
+ 
