@@ -19,7 +19,7 @@ import { hideCredentials, requireTool, RUN_PATH } from "../lib/run.mjs";
 import { addCombLocation, addSidebarEntry, hasCombLocation, hasSidebarCombEntry, maskJsComments } from "../lib/seams.mjs";
 import { buildInfo, readBuildInfo } from "../lib/state.mjs";
 import { formatJob } from "../lib/status.mjs";
-import { hasMissingSeams, isPublishableInfo, isValidSeams } from "../lib/sync.mjs";
+import { isPublishable } from "../lib/sync.mjs";
 import { verifyBuild } from "../lib/verify.mjs";
 import { compareVersions, newestVersion, nodeProblem, parseVersion } from "../lib/version.mjs";
 
@@ -572,37 +572,14 @@ export function X() { return <div>Don't show {/* <CombSidebarEntry /> */}</div>;
   assert.ok(maskJsComments("if (ok) /[//]/.test(text)").includes("/[//]/.test(text)"));
 });
 
-test("strict seam metadata validation rejects invalid seams shapes and files", () => {
-  assert.equal(isValidSeams({ how: "patch", missing: [] }), true);
-  assert.equal(isValidSeams({ how: "fallback", missing: [SIDEBAR_FILE] }), true);
-  assert.equal(isValidSeams({ how: "none", missing: [SIDEBAR_FILE, LOCATION_FILE] }), true);
-  assert.equal(isValidSeams({ how: "magic", missing: [] }), false);
-  assert.equal(isValidSeams({ how: "patch", missing: ["apps/web/src/other.ts"] }), false);
-  assert.equal(isValidSeams({ how: "patch", missing: [123] }), false);
-  assert.equal(isValidSeams(null), false);
-
-  assert.equal(hasMissingSeams({ how: "patch", missing: [] }), false);
-  assert.equal(hasMissingSeams({ how: "fallback", missing: [] }), false);
-  assert.equal(hasMissingSeams({ how: "none", missing: [] }), true);
-  assert.equal(hasMissingSeams({ how: "fallback", missing: [LOCATION_FILE] }), true);
-  assert.equal(hasMissingSeams({ how: "unknown", missing: [] }), true);
-
-  assert.equal(
-    isPublishableInfo({ version: "0.1.19-nightly.20261227.1", hash: "0123456789", seams: { how: "patch", missing: [] } }),
-    true,
-  );
-  assert.equal(
-    isPublishableInfo({ version: "0.1.19-nightly.20261227.1", hash: "0123456789", seams: { how: "bad", missing: [] } }),
-    false,
-  );
-  assert.equal(
-    isPublishableInfo({
-      version: "0.1.19-nightly.20261227.1",
-      hash: "0123456789",
-      seams: { how: "fallback", missing: ["not-a-seam.ts"] },
-    }),
-    false,
-  );
+test("only a build with both sidebar edits can be published", () => {
+  const seams = { how: "patch", missing: [] };
+  assert.equal(isPublishable({ hash: "0123456789", seams }), true);
+  assert.equal(isPublishable({ hash: "0123456789", seams: { how: "fallback", missing: [] } }), true);
+  for (const bad of [undefined, { how: "patch" }, { how: "none", missing: [] }, { how: "fallback", missing: [LOCATION_FILE] }]) {
+    assert.equal(isPublishable({ hash: "0123456789", seams: bad }), false, JSON.stringify(bad));
+  }
+  assert.equal(isPublishable({ seams }), false);
 });
 
 test("isPublishedWhole rejects empty or incomplete manifests", () => {

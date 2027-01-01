@@ -10,7 +10,7 @@
 
 | Command | What it does |
 | --- | --- |
-| `bin/comb sync` | Build for the installed app version and publish. It refuses to build if `overlay/` or `patches/` do not match the last `bin/comb save`. See the [flags](#sync-flags) |
+| `bin/comb sync` | Build for the installed app version and publish. It publishes nothing if Comb's edits to T3 Code's sidebar do not fit that version. It also refuses to build if `overlay/` or `patches/` do not match the last `bin/comb save`. See the [flags](#sync-flags) |
 | `bin/comb prebuild` | Build for the newest Nightly before the app updates to it, without publishing |
 | `bin/comb status` | Show versions, builds, whether the published build has the current Comb source, the background jobs (the optional GitHub ones too), and the last failure |
 | `bin/comb rollback` | Publish the build before this one. The background job [skips only the exact build](./install.md#roll-back) you left |
@@ -45,7 +45,7 @@ Optional. See the [GitHub guide](./github-integrations.md).
 | `--version X` | Build and publish for that Nightly version instead |
 | `--stage-only` | Build without publishing |
 | `--force` | Rebuild even if a build exists |
-| `--browser-tests` | For releases: also run the sidebar, bulk settle, and composer browser tests, and publish nothing if one fails or Comb's edits to T3 Code's sidebar are missing. A build made without them is built again. After a failure, the background job does not publish that build either, until the tests pass or you publish it yourself with a plain `bin/comb sync`. Needs the Chromium that T3 Code's own browser tests use. Background rebuilds never run these tests |
+| `--browser-tests` | For releases: also run the sidebar, bulk settle, and composer browser tests, and publish nothing if one fails. A build made without them is built again. After a failure, the background job does not publish that build either, until the tests pass or you publish it yourself with a plain `bin/comb sync`. Needs the Chromium that T3 Code's own browser tests use. Background rebuilds never run these tests |
 
 `bin/comb --help` (or `-h`) lists the commands. Commands not shown with a flag here take none.
 

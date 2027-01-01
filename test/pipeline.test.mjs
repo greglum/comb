@@ -209,12 +209,19 @@ ${during}`);
       sync(${JSON.stringify(options)});`);
 }
 
-/** Enough of upstream to build. Without the two seam files both sidebar edits are missing. */
-function makeBuildableClone(box) {
+/** The two seam files, in a shape that the patch does not fit and the fallback does. */
+const SIDEBAR_FILES = {
+  [SIDEBAR_FILE]: 'import { one } from "./one";\nexport const Footer = () => (\n    <SidebarFooter>\n      <SidebarUtilityMenu />\n    </SidebarFooter>\n);\n',
+  [LOCATION_FILE]: "export function isSidebarUtilityPage(pathname) {\n  return /^\\/(?:one|two)\\/?$/.test(pathname);\n}\n",
+};
+
+/** Enough of upstream to build. */
+function makeBuildableClone(box, sidebar = SIDEBAR_FILES) {
   const module = (name, main) => ({
     [`apps/web/node_modules/${name}/package.json`]: JSON.stringify({ name, exports: main }),
   });
   makeRepo(box.clone, {
+    ...sidebar,
     "apps/web/package.json": "{}",
     ...module("@tanstack/router-plugin", { "./vite": "./vite.js" }),
     "apps/web/node_modules/@tanstack/router-plugin/vite.js": "",
@@ -224,71 +231,48 @@ function makeBuildableClone(box) {
   });
 }
 
-/** The two seam files, in a shape that the patch does not fit and the fallback does. */
 function addSidebar(box) {
-  writeFile(join(box.clone, SIDEBAR_FILE), 'import { one } from "./one";\nexport const Footer = () => (\n  <>\n    <SidebarUtilityMenu />\n  </>\n);\n');
-  writeFile(
-    join(box.clone, LOCATION_FILE),
-    "export function isSidebarUtilityPage(pathname) {\n  return /^\\/(?:one|two)\\/?$/.test(pathname);\n}\n",
-  );
+  for (const [path, content] of Object.entries(SIDEBAR_FILES)) writeFile(join(box.clone, path), content);
   git(box.clone, "add", "-f", ".");
   git(box.clone, "commit", "-q", "--no-gpg-sign", "-m", "sidebar");
   git(box.clone, "tag", "--no-sign", "-f", `v${V1}`);
 }
 
-test("a release that cannot pass stops before the install, and one that loses its fallback edits stops before the browser tests", () =>
+test("nothing is built or published without the sidebar edits, and the error says what is still live", () =>
   withRoot((box) => {
     makeOverlay(box);
-    makeBuildableClone(box);
+    makeBuildableClone(box, {});
     const sync = installFakeTools(box);
-    const release = () => sync({ version: V1, stageOnly: true, browserTests: true });
     const ran = (name) => existsSync(join(box.root, name));
     const state = () => JSON.parse(readFileSync(join(box.data, "state.json"), "utf8"));
 
-    assertFails(release(), "A release needs the edits to");
+    const first = sync({ version: V1 });
+    assertFails(first, "cannot add its sidebar entry");
+    assert.ok(!/last good build|still in use/.test(first.stdout + first.stderr), "there is no earlier build");
     assert.equal(state().lastFailure.step, "seams");
+
+    // A whole build that an older Comb staged without the edits, next to one that is live.
+    const live = basename(stageBuild(box, V2));
+    assert.equal(sync({ version: V2 }).status, 0);
+    const old = join(stageBuild(box, V1), "comb-build.json");
+    writeFile(old, JSON.stringify({ ...JSON.parse(readFileSync(old, "utf8")), seams: { how: "none", missing: [SIDEBAR_FILE, LOCATION_FILE] } }));
+    assertFails(sync({ version: V1 }), "cannot add its sidebar entry", `still in use: ${live}`);
+    assert.equal(state().published.id, live);
     assert.ok(!ran("install-path"), "pnpm must not run without the sidebar edits");
 
     addSidebar(box);
-    assertFails(release(), "The overlay has no", RELEASE_BROWSER_TESTS[0]);
-    const { failures, lastFailure, refused } = state();
+    assertFails(sync({ version: V1, browserTests: true }), "The overlay has no", RELEASE_BROWSER_TESTS[0]);
+    const { lastFailure, refused } = state();
     assert.equal(lastFailure.step, "browser-test");
     assert.equal(refused.length, 1);
-    assert.equal(failures[refused[0]].step, "browser-test");
     assert.ok(!ran("install-path"), "pnpm must not run without the browser test files");
 
-    editOverlay(box, Object.fromEntries(RELEASE_BROWSER_TESTS.map((path) => [path, "test\n"])));
-    writeFileSync(join(box.root, "effect-tsgo"), `#!/bin/sh\n! grep -q comb "${LOCATION_FILE}"\n`);
-    const reverted = release();
-    assertFails(reverted, "A release needs the edits to");
-    assert.ok(reverted.stdout.includes("The fallback sidebar edits do not check"), reverted.stdout);
-    assert.equal(state().lastFailure.step, "seams");
-    assert.ok(ran("install-path"));
-    assert.ok(!ran("browser-runs") && !ran("build-path"), "neither the browser tests nor the build may run");
-  }));
-
-test("a build uses the running Node's tools, and missing sidebar edits are reported once per publish", () =>
-  withRoot((box) => {
-    makeOverlay(box);
-    makeBuildableClone(box);
-    const sync = installFakeTools(box);
-    const warnings = (run) => {
-      assert.equal(run.status, 0, run.stderr + run.stdout);
-      return run.stdout.match(/built without the edits to SidebarChrome\.tsx and mainAppLocation\.ts/g)?.length ?? 0;
-    };
     const built = sync({ version: V1 });
-    assert.equal(warnings(built), 1);
-    assert.ok(built.stdout.includes("Published"));
+    assert.equal(built.status, 0, built.stderr + built.stdout);
+    assert.ok(built.stdout.includes("the fallback edits worked"), built.stdout);
     const path = (name) => readFileSync(join(box.root, name), "utf8").split(":");
     assert.equal(path("install-path")[0], join(box.root, "node-bin"));
     assert.deepEqual(path("build-path").slice(0, 2), [join(box.buildTree, "node_modules/.bin"), join(box.root, "node-bin")]);
-
-    rmSync(join(box.data, "current"), { recursive: true });
-    assert.equal(warnings(sync({ version: V1, stageOnly: true })), 0, "nothing is published");
-    const published = sync({ version: V1 });
-    assert.ok(!published.stdout.includes("Building"));
-    assert.equal(warnings(published), 1);
-    assert.match(published.stdout, /^Warning: /m);
   }));
 
 test("a release publishes only what passed the browser tests, and background runs neither run nor bypass them", MAC_ONLY, () =>
@@ -307,10 +291,6 @@ test("a release publishes only what passed the browser tests, and background run
       assert.equal(run.status, 0, run.stderr + run.stdout);
     };
 
-    // This upstream has no sidebar yet, so there would be no way into Comb.
-    assertFails(sync({ stageOnly: true, browserTests: true }), "A release needs the edits to");
-    assertFails(sync({ auto: true, force: true }), "incomplete seams");
-    addSidebar(box);
     assertFails(sync({ browserTests: true }), "CombSidebar.browser.test.tsx");
     editOverlay(box, Object.fromEntries(RELEASE_BROWSER_TESTS.map((path) => [path, "test\n"])));
     // Staged by the background job, so without the tests. A release must not take it as it is.
@@ -713,7 +693,7 @@ test("a failure is announced once for each build and step", MAC_ONLY, () =>
     const announced = () => {
       const run = box.comb("sync");
       assert.equal(run.status, 1, run.stdout);
-      return /^\[notify\] .* failed at (.*)\. The last/m.exec(run.stdout)?.[1];
+      return /^\[notify\] .* failed at (.*)\. Run bin/m.exec(run.stdout)?.[1];
     };
     const changeSource = (text) => editOverlay(box, { [ROUTE_FILE]: text });
     assert.equal(announced(), "find clone");
