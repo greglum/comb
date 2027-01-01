@@ -68,9 +68,6 @@ import {
 } from "./resolveLaunchTarget";
 import { type LiveLaunchWorkspace, useLaunchWorkspace } from "./useLaunchWorkspace";
 
-/** One message for the window. The primary environment arrives late, and would swap it for another. */
-const HOME_SCOPE = "default";
-
 export type NewThreadLaunchMode = "foreground" | "background";
 
 function readLiveLaunchState(ref: ScopedProjectRef): LiveLaunchState {
@@ -115,7 +112,6 @@ export interface LaunchNewThreadDraftInput extends Pick<
   "messages" | "startTurn"
 > {
   readonly mode: NewThreadLaunchMode;
-  readonly scopeKey: string;
   readonly resolution: LaunchTargetResolution;
   readonly workspace: LaunchWorkspace | null;
   /** The workspace as it is now, since an approval dialog can outlast the render that sent. */
@@ -135,14 +131,14 @@ function isHeldBack(draft: NewThreadDraftState): boolean {
 
 /** Sends the stored draft once. True when the thread started. Outside the hook for its `finally`. */
 export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Promise<boolean> {
-  const { scopeKey, resolution, workspace, onOpenLaunchedThread } = input;
+  const { resolution, workspace, onOpenLaunchedThread } = input;
   const { launchThread = launchCombNewThread, readLive = readLiveLaunchState } = input;
   // From the store: the render this was called from can be older than the last key press.
-  const draft = readNewThreadDraft(scopeKey);
+  const draft = readNewThreadDraft();
   const { text } = draft;
   if (isHeldBack(draft)) return false;
   if (resolution.status !== "ready" || workspace === null || text.trim().length === 0) return false;
-  if (!tryAcquireNewThreadDispatch(scopeKey)) return false;
+  if (!tryAcquireNewThreadDispatch()) return false;
   const { target } = resolution;
   const { environmentId } = target;
   const { sent } = draft;
@@ -157,7 +153,7 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
       prompt: text,
       threadId,
       onSent: () =>
-        updateNewThreadDraft(scopeKey, (current) => ({
+        updateNewThreadDraft((current) => ({
           ...current,
           sent: { threadKey, text, choices, dismissed: false },
         })),
@@ -170,7 +166,7 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
           return { status: "stale", reason: "The project changed. Review it and send again." };
         }
         return revalidateNewThreadLaunch({
-          draft: readNewThreadDraft(scopeKey),
+          draft: readNewThreadDraft(),
           text,
           target,
           workspace: latest,
@@ -179,7 +175,7 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
       },
     });
     if (result.ok) {
-      updateNewThreadDraft(scopeKey, (current) => settleSentLaunch(current, text));
+      updateNewThreadDraft((current) => settleSentLaunch(current, text));
       if (input.isStillOnHome()) {
         if (input.mode === "foreground") {
           onOpenLaunchedThread(threadKey);
@@ -209,9 +205,13 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
         warn("The thread may have started", result.reason);
         break;
       case "failed":
-        // A refusal. One from before this message left says nothing about an earlier one.
-        updateNewThreadDraft(scopeKey, (current) =>
-          uncertainThreadKey(current) === null ? current : { ...current, sent: null },
+        // One from before this message left says nothing about an earlier one. After that, the server
+        // can have failed once the thread was there, so the same launch first repeats its id. Refused
+        // again, the id may be spent: the server answers a refused command with the same refusal.
+        updateNewThreadDraft((current) =>
+          current.sent === null || uncertainThreadKey(current) === null
+            ? current
+            : { ...current, sent: isRetry ? null : { ...current.sent, dismissed: true } },
         );
         toastManager.add(
           stackedThreadToast({
@@ -228,19 +228,18 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
     }
     return false;
   } finally {
-    releaseNewThreadDispatch(scopeKey);
+    releaseNewThreadDispatch();
   }
 }
 
 /** Moves the stored draft to the app's own composer, also when Comb itself cannot launch it. */
 export async function handoffNewThreadDraft(input: {
-  readonly scopeKey: string;
   readonly project: ReturnType<typeof resolveLaunchProject>;
   readonly resolution: LaunchTargetResolution;
   readonly actions: Pick<CombActions, "openFullDraft" | "openProjectPicker">;
 }): Promise<boolean> {
-  const { scopeKey, project: resolved, resolution, actions } = input;
-  const draft = readNewThreadDraft(scopeKey);
+  const { project: resolved, resolution, actions } = input;
+  const draft = readNewThreadDraft();
   if (resolved.status !== "ready") {
     if (resolved.status === "blocked" && draft.projectKey === null) actions.openProjectPicker();
     else warn("Could not open the full draft", resolved.reason);
@@ -248,7 +247,7 @@ export async function handoffNewThreadDraft(input: {
   }
   if (isHeldBack(draft)) return false;
   // The launch lock too, so one message is not both sent and moved.
-  if (!tryAcquireNewThreadDispatch(scopeKey)) return false;
+  if (!tryAcquireNewThreadDispatch()) return false;
   const { project } = resolved;
   const target = resolution.status === "ready" ? resolution.target : null;
   const envMode = target?.envMode ?? draft.envMode;
@@ -267,25 +266,24 @@ export async function handoffNewThreadDraft(input: {
       warn("Could not move the message", result.reason);
       return false;
     }
-    updateNewThreadDraft(scopeKey, (current) => clearNewThreadText(current, draft.text));
+    updateNewThreadDraft((current) => clearNewThreadText(current, draft.text));
     if (result.planNotice !== undefined) {
       toastManager.add(stackedThreadToast({ type: "info", title: result.planNotice }));
     }
     return true;
   } finally {
-    releaseNewThreadDispatch(scopeKey);
+    releaseNewThreadDispatch();
   }
 }
 
 /** Drafts a prompt for one project and never sends it. Anything but "drafted" changes nothing. */
 export function prefillNewThread(input: {
-  readonly scopeKey: string;
   readonly projectKey: string;
   readonly prompt: string;
   readonly data: Pick<CombData, "projectsByKey" | "ready">;
   readonly readLive?: (ref: ScopedProjectRef) => LiveLaunchState;
 }): "drafted" | "occupied" | "unavailable" {
-  const { scopeKey, projectKey, prompt, data, readLive = readLiveLaunchState } = input;
+  const { projectKey, prompt, data, readLive = readLiveLaunchState } = input;
   const chosen = parseScopedProjectKey(projectKey);
   if (
     chosen === null ||
@@ -303,7 +301,7 @@ export function prefillNewThread(input: {
   ) {
     return "unavailable";
   }
-  return prefillNewThreadDraft(scopeKey, { projectKey, prompt }) ? "drafted" : "occupied";
+  return prefillNewThreadDraft({ projectKey, prompt }) ? "drafted" : "occupied";
 }
 
 export interface CombNewThreadState {
@@ -348,9 +346,8 @@ export function useCombNewThread(input: {
 }): CombNewThreadState {
   const { data, activeProjectKey, defaultProjectRef, actions } = input;
   const messages = useMessages();
-  const scopeKey = HOME_SCOPE;
-  const draft = useNewThreadDraft(scopeKey);
-  const dispatching = useNewThreadDispatching(scopeKey);
+  const draft = useNewThreadDraft();
+  const dispatching = useNewThreadDispatching();
   const startTurn = useOrchestrationCommand(startComposerTurn, { reportFailure: false });
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const serverConfigs = useServerConfigs();
@@ -390,7 +387,7 @@ export function useCombNewThread(input: {
     environmentId === null ? [] : (serverConfigs.get(environmentId)?.usageLimitSources ?? []);
 
   const update = (change: (current: NewThreadDraftState) => NewThreadDraftState) =>
-    updateNewThreadDraft(scopeKey, change);
+    updateNewThreadDraft(change);
   /** A workspace is picked for the project on screen, so a later filter must not carry it over. */
   const updateWorkspace = (change: (current: NewThreadDraftState) => NewThreadDraftState) =>
     update((current) =>
@@ -408,7 +405,7 @@ export function useCombNewThread(input: {
     setText: (text) => update((current) => editNewThreadText(current, text, shownProjectKey)),
     replaceText: (prompt) =>
       update((current) => replaceNewThreadText(current, prompt, shownProjectKey)),
-    prefill: (projectKey, prompt) => prefillNewThread({ scopeKey, projectKey, prompt, data }),
+    prefill: (projectKey, prompt) => prefillNewThread({ projectKey, prompt, data }),
     restoreDraft: () => update(restoreNewThreadDraft),
     selectProject: (key) => update((current) => selectNewThreadProject(current, key)),
     selectModel: (instanceId, model) =>
@@ -451,7 +448,6 @@ export function useCombNewThread(input: {
     launch: (mode) =>
       launchNewThreadDraft({
         mode,
-        scopeKey,
         resolution,
         workspace,
         readWorkspace,
@@ -462,6 +458,6 @@ export function useCombNewThread(input: {
         onRefocusComposer: input.onRefocusComposer,
       }),
     handoffToFullDraft: () =>
-      handoffNewThreadDraft({ scopeKey, project: resolvedProject, resolution, actions }),
+      handoffNewThreadDraft({ project: resolvedProject, resolution, actions }),
   };
 }

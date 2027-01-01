@@ -2,7 +2,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { render, type Screen } from "../../../test/render";
+import { act, render, type Screen } from "../../../test/render";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -119,6 +119,37 @@ describe("History from the keyboard", () => {
     await expect.element(row()).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect.element(row()).toHaveFocus();
+  });
+
+  it("keeps each level's own camera when the level changes while the map still moves", async () => {
+    await using stack = new AsyncDisposableStack();
+    const { screen } = await openHistory(stack, [1400, 900]);
+    const map = screen.getByRole("listbox", { name: "Fleet map constellation" });
+    const panThenPress = async (name: string) => {
+      await expect.element(map).toBeVisible();
+      // A wheel says nothing of its end, so the map still moves when the button is pressed.
+      await act(() => {
+        map
+          .element()
+          .querySelector("canvas")!
+          .dispatchEvent(new WheelEvent("wheel", { deltaX: 40, cancelable: true }));
+        (screen.getByRole("button", { name, exact: true }).element() as HTMLElement).click();
+      });
+    };
+    const leave = () => act(() => setFleetMapView({ tab: "overview" }));
+    const comeBack = () => act(() => setFleetMapView({ tab: "map" }));
+
+    await panThenPress("Show threads");
+    await leave();
+    const { historyPosition, historyTrail } = readFleetMapView();
+    expect(historyPosition?.camera).toBeNull();
+    const top = historyTrail?.[0]?.camera;
+    expect(top).toMatchObject({ x: expect.any(Number) });
+
+    await comeBack();
+    await panThenPress("Back");
+    await leave();
+    expect(readFleetMapView().historyPosition?.camera).toEqual(top);
   });
 
   it("clears a search before it goes back, and leaves the queue's filter alone", async () => {

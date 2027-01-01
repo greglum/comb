@@ -81,6 +81,11 @@ interface Flight {
   readonly to: "node" | "cluster";
 }
 
+const putAwayId = (thread: CombThread | undefined) =>
+  thread?.state === "settled" || thread?.state === "snoozed"
+    ? `${thread.state}:${thread.key}`
+    : null;
+
 /** Every provider, account, project and thread as a constellation to pan, zoom and search. */
 export function FleetMap(props: Parameters<typeof MapStage>[0]) {
   const { scope } = useFleetMapView();
@@ -123,6 +128,8 @@ function MapStage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   /** Set by picking a thread, and only then, so nothing else ever starts a chat. */
   const [liveDrawerOpen, setLiveDrawerOpen] = useState(false);
+  /** The settled or snoozed thread that the open chat shows, with which of the two it is. */
+  const [putAwayChat, setPutAwayChat] = useState<string | null>(null);
   const [hudHeight, setHudHeight] = useState(36);
   const [zoomHudWidth, setZoomHudWidth] = useState(168);
   const [metrics, setMetrics] = useState(UNMEASURED);
@@ -143,11 +150,10 @@ function MapStage({
   const chatting = liveDrawerOpen
     ? data.threads.find(({ key }) => `thread:${key}` === selectedId)
     : undefined;
-  // Its own progress must not take away a chat that the user may be typing in. Settle and Snooze do.
-  const keptKey =
-    chatting === undefined || chatting.state === "settled" || chatting.state === "snoozed"
-      ? undefined
-      : chatting.key;
+  // Nothing but Settle and Snooze may take away a chat that the user may be typing in. Where it
+  // stayed through those, as the parent of other work, it no longer needs that work to stay.
+  const putAway = putAwayId(chatting);
+  const keptKey = putAway === null || putAway === putAwayChat ? chatting?.key : undefined;
   const filters: FleetMapFilters = {
     scope,
     providerKey,
@@ -217,6 +223,8 @@ function MapStage({
     renderThreadPreview !== undefined && liveDrawerOpen ? (selected?.thread ?? null) : null;
   // Dropped during render, or a thread that comes back to the map would start its chat again.
   if (liveDrawerOpen && liveThread === null) setLiveDrawerOpen(false);
+  const shownPutAway = liveThread === null ? null : putAway;
+  if (shownPutAway !== putAwayChat) setPutAwayChat(shownPutAway);
   const drawer = drawerLayout(paneWidth);
   const sheetCoversMap = liveThread !== null && drawer.mode === "sheet";
   const railShown = liveThread === null && (wide ? railOpen : drawerOpen);

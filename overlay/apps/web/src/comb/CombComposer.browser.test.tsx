@@ -299,7 +299,7 @@ describe("Comb home composer", () => {
     await vi.waitFor(() => expect(home.openThread()).toBe("laptop:a1"));
     launch.resolve({ sequence: 1 });
     // The sent text goes away once the launch has ended, wherever the user is.
-    await vi.waitFor(() => expect(readNewThreadDraft("default").text).toBe(""));
+    await vi.waitFor(() => expect(readNewThreadDraft().text).toBe(""));
     expect(home.openThread()).toBe("laptop:a1");
   });
 
@@ -316,7 +316,7 @@ describe("Comb home composer", () => {
     await router.navigate({ to: "/settings" });
     using toast = vi.spyOn(toastManager, "add");
     launch.resolve({ sequence: 1 });
-    await vi.waitFor(() => expect(readNewThreadDraft("default").text).toBe(""));
+    await vi.waitFor(() => expect(readNewThreadDraft().text).toBe(""));
     expect(router.latestLocation.pathname).toBe("/settings");
     expect(home.openThread()).toBe(null);
 
@@ -429,7 +429,7 @@ describe("Comb home composer", () => {
     await expect.element(row("zebra/one")).toHaveAttribute("data-highlighted");
     await userEvent.keyboard("{Enter}");
     await expect.element(search).not.toBeInTheDocument();
-    expect(readNewThreadDraft("default").baseBranch).toBe("zebra/one");
+    expect(readNewThreadDraft().baseBranch).toBe("zebra/one");
 
     // The search starts over, and the pick shows though the first page does not have it.
     await open();

@@ -658,7 +658,7 @@ describe("GitHub inbox drafts in the home composer", () => {
     await expect.element(home.box()).toHaveValue(THREAD_PROMPT);
     await expect.element(home.box()).toHaveFocus();
     expect((home.box().element() as HTMLTextAreaElement).selectionStart).toBe(THREAD_PROMPT.length);
-    expect(readNewThreadDraft("default").projectKey).toBe(COPY_KEY);
+    expect(readNewThreadDraft().projectKey).toBe(COPY_KEY);
     home.expectNothingSent();
 
     await userEvent.keyboard("{Enter}");
@@ -673,7 +673,7 @@ describe("GitHub inbox drafts in the home composer", () => {
 
   it("keeps an existing new thread draft", async () => {
     await using home = await openHome();
-    updateNewThreadDraft("default", (draft) =>
+    updateNewThreadDraft((draft) =>
       editNewThreadText(
         selectNewThreadBaseBranch(
           selectNewThreadEnvMode(selectNewThreadProject(draft, "laptop:other"), "worktree"),
@@ -682,13 +682,13 @@ describe("GitHub inbox drafts in the home composer", () => {
         " my own\n words ",
       ),
     );
-    const before = readNewThreadDraft("default");
+    const before = readNewThreadDraft();
     await home.triage();
     await action("Start thread in App").click();
     await expect
       .element(popover().getByRole("status"))
       .toHaveTextContent("Finish or clear your existing draft first.");
-    expect(readNewThreadDraft("default")).toBe(before);
+    expect(readNewThreadDraft()).toBe(before);
     home.expectNothingSent();
   });
 });

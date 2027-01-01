@@ -241,7 +241,7 @@ In `Accounts` mode, a ring around each account shows how much of its limit is le
 
 In History, press a thread to select it, then press `Open thread` to open it in full. On the map you can also double-press it. The steps below apply to the other views.
 
-- Press a thread to open its live chat, composer included, in a drawer beside the map. The thread stays on the map while its chat is open. On a narrow map the drawer covers it. Comb's own composer is hidden while the drawer is open, and keeps your text.
+- Press a thread to open its live chat, composer included, in a drawer beside the map. The thread stays on the map while its chat is open, unless you settle or snooze it. On a narrow map the drawer covers it. Comb's own composer is hidden while the drawer is open, and keeps your text.
 - Double-press a thread, or press `Open full`, to open the full thread.
 - The drawer offers `Settle`, and `Snooze` or `Wake`. `Settle` is left out for failed and limit-stopped threads.
 - `Neighbors` lists linked threads, marked `Parent`, `Subagent`, or `Child`.

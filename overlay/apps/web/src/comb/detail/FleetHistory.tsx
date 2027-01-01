@@ -222,6 +222,7 @@ export function HistoryExplorer({
     }));
   };
   const enter = (patch: Partial<Position>) => {
+    canvas.current?.rest();
     const origin = document.activeElement?.closest(`[${SPOT}]`)?.getAttribute(SPOT) ?? null;
     setTrail([...trail, { ...save(), origin }]);
     focusNext.current = origin === "map" ? "map" : "list";
@@ -231,6 +232,8 @@ export function HistoryExplorer({
   const back = () => {
     const prior = trail.at(-1);
     if (!prior) return;
+    // First, or the map that goes away would report its own camera over this one.
+    canvas.current?.rest();
     camera.current = prior.camera;
     focusNext.current = prior.origin ?? "list";
     setPosition(prior);

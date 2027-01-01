@@ -182,5 +182,7 @@ export interface FleetMapCanvasHandle {
   focusNode(nodeId: string, zoomIn?: boolean): void;
   zoomBy(factor: number): void;
   resetTilt(): void;
+  /** Ends any move where it was going and reports it, before the canvas goes away. */
+  rest(): void;
   focus(): void;
 }

@@ -539,6 +539,11 @@ function createMapController(
     },
     zoomBy,
     resetTilt: () => flyTo(mode, { ...loop.heading(), tiltX: 0, tiltY: 0 }),
+    rest: () => {
+      press = null;
+      loop.moveTo(loop.heading());
+      settle();
+    },
     focus: () => host?.focus({ preventScroll: true }),
   };
 

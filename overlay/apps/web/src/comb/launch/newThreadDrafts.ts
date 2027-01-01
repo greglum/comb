@@ -64,38 +64,37 @@ export const EMPTY_NEW_THREAD_DRAFT: NewThreadDraftState = {
 };
 
 /** In session storage: each window keeps its own message, and a reload does not lose it. */
-const storageKey = (scopeKey: string) => `t3comb:new-thread:v1:${scopeKey}`;
+const STORAGE_KEY = "t3comb:new-thread:v1:default";
 
-function readStored(scopeKey: string): NewThreadDraftState {
+function readStored(): NewThreadDraftState {
   try {
-    const stored = JSON.parse(sessionStorage.getItem(storageKey(scopeKey)) ?? "{}") as object;
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "{}") as object;
     // A reload can be onto a newer build, so a field it has added takes its default.
-    const draft = { ...EMPTY_NEW_THREAD_DRAFT, ...stored };
+    const draft = { ...EMPTY_NEW_THREAD_DRAFT, ...saved };
     return isNewThreadDraft(draft) ? draft : EMPTY_NEW_THREAD_DRAFT;
   } catch {
     return EMPTY_NEW_THREAD_DRAFT;
   }
 }
 
-function writeStored(scopeKey: string, draft: NewThreadDraftState): void {
-  const key = storageKey(scopeKey);
+function writeStored(draft: NewThreadDraftState): void {
   try {
     if (draft.text.length > 0 || draft.replaced !== null || draft.sent !== null) {
-      sessionStorage.setItem(key, JSON.stringify(draft));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
     } else {
-      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(STORAGE_KEY);
     }
   } catch {
     // Storage is full or off. An older copy could offer text again that has been sent since.
     try {
-      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(STORAGE_KEY);
     } catch {}
   }
 }
 
 // Kept outside React, so leaving Comb keeps unsent text and a send that ends later still finds it.
-const drafts = new Map<string, NewThreadDraftState>();
-const dispatches = new Set<string>();
+let current: NewThreadDraftState | null = null;
+let dispatching = false;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -109,33 +108,21 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-export function readNewThreadDraft(scopeKey: string): NewThreadDraftState {
-  let draft = drafts.get(scopeKey);
-  if (draft === undefined) {
-    draft = readStored(scopeKey);
-    drafts.set(scopeKey, draft);
-  }
-  return draft;
-}
+export const readNewThreadDraft = (): NewThreadDraftState => (current ??= readStored());
 
 export function updateNewThreadDraft(
-  scopeKey: string,
   update: (current: NewThreadDraftState) => NewThreadDraftState,
 ): void {
-  const current = readNewThreadDraft(scopeKey);
-  const next = update(current);
-  if (next === current) return;
-  drafts.set(scopeKey, next);
-  writeStored(scopeKey, next);
+  const last = readNewThreadDraft();
+  const next = update(last);
+  if (next === last) return;
+  current = next;
+  writeStored(next);
   emit();
 }
 
-export function useNewThreadDraft(scopeKey: string): NewThreadDraftState {
-  return useSyncExternalStore(
-    subscribe,
-    () => readNewThreadDraft(scopeKey),
-    () => EMPTY_NEW_THREAD_DRAFT,
-  );
+export function useNewThreadDraft(): NewThreadDraftState {
+  return useSyncExternalStore(subscribe, readNewThreadDraft, () => EMPTY_NEW_THREAD_DRAFT);
 }
 
 /** Text stays with the project it was typed for. Once there is none, the filter decides again. */
@@ -237,16 +224,18 @@ export function selectNewThreadBaseBranch(
   return { ...state, baseBranch: branch };
 }
 
-/** Synchronously takes the send lock for `key`; false when a send is already in flight. */
-export function tryAcquireNewThreadDispatch(key: string): boolean {
-  if (dispatches.has(key)) return false;
-  dispatches.add(key);
+/** Synchronously takes the send lock; false when a send is already in flight. */
+export function tryAcquireNewThreadDispatch(): boolean {
+  if (dispatching) return false;
+  dispatching = true;
   emit();
   return true;
 }
 
-export function releaseNewThreadDispatch(key: string): void {
-  if (dispatches.delete(key)) emit();
+export function releaseNewThreadDispatch(): void {
+  if (!dispatching) return;
+  dispatching = false;
+  emit();
 }
 
 /**
@@ -254,39 +243,42 @@ export function releaseNewThreadDispatch(key: string): void {
  * False changes nothing: `replaced` holds only text, so typed words could otherwise come back
  * under another project. Spaces count as typed.
  */
-export function prefillNewThreadDraft(
-  scopeKey: string,
-  { projectKey, prompt }: { readonly projectKey: string; readonly prompt: string },
-): boolean {
-  const draft = readNewThreadDraft(scopeKey);
+export function prefillNewThreadDraft({
+  projectKey,
+  prompt,
+}: {
+  readonly projectKey: string;
+  readonly prompt: string;
+}): boolean {
+  const draft = readNewThreadDraft();
   if (
     draft.text.length > 0 ||
     draft.replaced !== null ||
     uncertainThreadKey(draft) !== null ||
-    dispatches.has(scopeKey)
+    dispatching
   ) {
     return false;
   }
-  updateNewThreadDraft(scopeKey, (current) => ({
+  updateNewThreadDraft((current) => ({
     ...editNewThreadText(selectNewThreadProject(current, projectKey), prompt),
     projectFromText: true,
   }));
   return true;
 }
 
-export function useNewThreadDispatching(key: string): boolean {
+export function useNewThreadDispatching(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => dispatches.has(key),
+    () => dispatching,
     () => false,
   );
 }
 
 /** For tests. */
 export function resetNewThreadDraftStore(): void {
-  for (const scopeKey of drafts.keys()) writeStored(scopeKey, EMPTY_NEW_THREAD_DRAFT);
-  drafts.clear();
-  dispatches.clear();
+  writeStored(EMPTY_NEW_THREAD_DRAFT);
+  current = null;
+  dispatching = false;
   emit();
 }
 

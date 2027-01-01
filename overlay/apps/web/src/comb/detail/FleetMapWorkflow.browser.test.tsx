@@ -304,6 +304,15 @@ describe("focus on the map", () => {
     },
   );
 
+  it("closes the chat of a thread that is settled and has nothing below it", async () => {
+    await using fleet = await mountFleet(1200);
+    fleet.pick(/^Thread one/u);
+    const chat = page.getByText("Chat of Thread one");
+    await expect.element(chat).toBeVisible();
+    await fleet.settle("one");
+    await expect.element(chat).not.toBeInTheDocument();
+  });
+
   it.each([/^Codex main.*account/u, /^Codex, provider/u])(
     "keeps an isolated hub selected when its last thread leaves (%s)",
     async (name) => {
@@ -379,6 +388,18 @@ describe("focus on the map", () => {
         .toHaveFocus();
       await userEvent.keyboard("{Tab}");
       await expect.element(fleet.button("Open full")).toHaveFocus();
+    });
+
+    it("keeps its chat when its last child leaves the map, until the user closes it", async () => {
+      await using fleet = await mountFleet(1200, family);
+      fleet.pick(/^Thread parent/u);
+      await fleet.settle("parent");
+      const chat = page.getByText("Chat of Thread parent");
+      await expect.element(chat).toBeVisible();
+      await fleet.settle("child");
+      await expect.element(chat).toBeVisible();
+      await fleet.button("Close thread preview").click();
+      await expect.element(page.getByRole("option", { name: /^Thread/u })).not.toBeInTheDocument();
     });
 
     it("is left alone where it is still on another button of the sheet", async () => {
