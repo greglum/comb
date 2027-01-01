@@ -2,7 +2,7 @@
 
 `bin/comb` works on macOS only and needs Node 24 or newer. You can run it from any folder.
 
-[Commands](#commands) · [Environment variables](#environment-variables) · [State recovery](#state-recovery) · [What is not included](#what-is-not-included)
+[Commands](#commands) · [Environment variables](#environment-variables) · [State recovery](#state-recovery)
 
 ## Commands
 
@@ -60,7 +60,7 @@ You do not need to set any of these for a normal install.
 | `T3_COMB_SOURCE` | This checkout | The folder that holds `overlay/` and `patches/` |
 | `T3_COMB_DEV_TREE` | `~/repos/.worktrees/t3code/custom-frontend` | The worktree that `bin/comb save` copies from |
 | `T3_COMB_AGENT_LABEL` | `local.t3-comb` | The launchd label of the background rebuild |
-| `VITE_T3_COMB_REPO` | Set by the build | The repo path the frontend looks for. Do not set it by hand |
+| `VITE_T3_COMB_REPO` | Set by the build | The repo path where the optional GitHub cards find their files. Do not set it by hand |
 
 ### Shared rules
 
@@ -85,10 +85,6 @@ A build made with `T3_COMB_SOURCE` looks for the T3 Code project and the GitHub 
 
 The GitHub jobs always use `local.t3-comb.github-inbox` and `local.t3-comb.github-profile`, so every command stops with an error if you set either label here.
 
-### VITE_T3_COMB_REPO
-
-The absolute path of this repo. `lib/build.mjs` sets it at build time so the optional GitHub cards can find the T3 Code project for this repo and read their files there. Nothing else uses it.
-
 ### GitHub CLI folders
 
 `GH_CONFIG_DIR` and `XDG_CONFIG_HOME` are passed on to the GitHub checks. `GH_TOKEN` is ignored. See [before you start](./github-integrations.md#before-you-start).
@@ -96,14 +92,5 @@ The absolute path of this repo. `lib/build.mjs` sets it at build time so the opt
 ## State recovery
 
 If `state.json` is corrupt, Comb renames it to `state.json.corrupt.<time>` and rebuilds it from the live build. Rollback pins, builds held back by failed browser tests, and earlier history are lost.
-
-## What is not included
-
-These parts of the author's setup were left out of this public reference on purpose:
-
-- automatic Git backup of themes and settings
-- system health collection
-
-Optional extra: `examples/themes/kurofoam-slate.json` is an example theme, KuroFoam Slate. See [how to install it](./usage.md#themes).
 
 Next: [Install and lifecycle](./install.md) · [Back to README](../README.md)

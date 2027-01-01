@@ -14,26 +14,16 @@ Prefer to do it by hand? See the [install guide](./docs/install.md) and the [Git
 
 Your agent checks your setup, builds Comb, and stops before the trust step. You turn it on yourself, because a custom frontend runs with your desktop permissions.
 
-The short version:
-
-```markdown
-Help me install Comb, a custom frontend for T3 Code Nightly on macOS: https://github.com/greglum/comb
-
-Follow the README, explain the permissions, and let me decide whether to switch.
-
-Then ask what I'd like to change, and help me make it my own.
-```
-
-The longer version spells out each step:
+This is the longer version of the [prompt in the README](./README.md#path-1-let-your-agent-install-comb). It spells out each step:
 
 ```markdown
 Install Comb for T3 Code on this Mac. Comb is an unofficial custom frontend: https://github.com/greglum/comb
 
 First read docs/install.md in that repo and follow it.
 
-1. Check the prerequisites: T3 Code Nightly, Git, pnpm, Node 24 or newer, and about 10 GB of free disk space. Tell me what is missing and ask before you install anything.
-2. If ~/repos/t3code does not exist, clone https://github.com/pingdotgg/t3code.git there. If it exists, leave my work in it alone.
-3. Ask me where to keep the comb folder, clone the repo there, and run `bin/comb sync` from it.
+1. Check the prerequisites: T3 Code Nightly, Git, pnpm 10 or newer, Node 24 or newer, and about 10 GB of free disk space. Tell me what is missing and ask before you install anything.
+2. If ~/repos/t3code does not exist, clone https://github.com/pingdotgg/t3code.git there with --filter=blob:none. If it exists, leave my work in it alone.
+3. Ask me where to keep the comb folder, clone the repo there, and run `bin/comb sync` from it. The first run can take 10 minutes, so do not stop it early.
 4. Run `bin/comb status`. Require `Match` to say `yes` and `Sidebar edits` to say `in place` (including fallback edits). If either is missing, show me the output and stop.
 5. Do not turn Comb on for me. Remind me that a custom frontend runs with my desktop permissions, and that I should save unsent work first. Then tell me to choose View > Use Custom Frontend…, paste ~/.local/share/t3-comb/current, and choose Trust and Use.
 

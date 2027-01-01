@@ -34,7 +34,7 @@ T3 Code already runs your agents, lists your threads, and filters them by projec
 | [2. Install it yourself](#path-2-install-it-yourself) | macOS | You prefer the command line |
 | [3. Build your own frontend](#path-3-build-your-own-frontend) | macOS, Linux, or Windows | You want something of your own |
 
-Paths 1 and 2 need T3 Code [**Nightly**](https://t3.codes/download?channel=nightly), Git, `pnpm`, Node 24 or newer, and about 10 GB of free disk space. See the [full prerequisites](./docs/install.md#prerequisites).
+Paths 1 and 2 need T3 Code [**Nightly**](https://t3.codes/download?channel=nightly), Git, `pnpm` 10 or newer, Node 24 or newer, and about 10 GB of free disk space. See the [full prerequisites](./docs/install.md#prerequisites).
 
 > [!IMPORTANT]
 > A custom frontend runs with your desktop permissions. It can read conversations, use connected environments, and run commands. Continue only if you trust this code, and save any unsent work first, because switching reloads the window.
@@ -51,32 +51,20 @@ Follow the README, explain the permissions, and let me decide whether to switch.
 Then ask what I'd like to change, and help me make it my own.
 ```
 
-Your agent should follow the steps below. To spell them out yourself, paste this longer version instead:
-
-```markdown
-Install Comb for T3 Code on this Mac. Comb is an unofficial custom frontend: https://github.com/greglum/comb
-
-First read docs/install.md in that repo and follow it.
-
-1. Check the prerequisites: T3 Code Nightly, Git, pnpm, Node 24 or newer, and about 10 GB of free disk space. Tell me what is missing and ask before you install anything.
-2. If ~/repos/t3code does not exist, clone https://github.com/pingdotgg/t3code.git there. If it exists, leave my work in it alone.
-3. Ask me where to keep the comb folder, clone the repo there, and run `bin/comb sync` from it.
-4. Run `bin/comb status`. Require `Match` to say `yes` and `Sidebar edits` to say `in place` (including fallback edits). If either is missing, show me the output and stop.
-5. Do not turn Comb on for me. Remind me that a custom frontend runs with my desktop permissions, and that I should save unsent work first. Then tell me to choose View > Use Custom Frontend…, paste ~/.local/share/t3-comb/current, and choose Trust and Use.
-
-Never modify the installed app, open ~/.t3/userdata/statev2.sqlite, or set VITE_HTTP_URL or VITE_WS_URL. Do not install background jobs. When Comb works, tell me about `bin/comb install-agent` and let me decide. Then ask what I would like to change, and follow "Make it your own" in docs/install.md.
-```
+To spell out each step for your agent, use the [longer version](./PROMPT.md#1-install-comb-on-macos).
 
 ### Path 2: install it yourself
 
 1. Clone T3 Code (skipped if you have it) and Comb, then build:
 
    ```sh
-   [ -d ~/repos/t3code ] || git clone https://github.com/pingdotgg/t3code.git ~/repos/t3code
+   [ -d ~/repos/t3code ] || git clone --filter=blob:none https://github.com/pingdotgg/t3code.git ~/repos/t3code
    git clone https://github.com/greglum/comb.git && cd comb
    bin/comb sync
    bin/comb status
    ```
+
+   The first `sync` takes a few minutes, mostly to install packages.
 
 2. Check that `Match` says `yes` and `Sidebar edits` says `in place` (including fallback edits).
 3. In T3 Code, choose `View > Use Custom Frontend…`, paste `~/.local/share/t3-comb/current`, and choose `Trust and Use`.

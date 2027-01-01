@@ -108,14 +108,14 @@ test("a missing T3 Code clone is named before git is asked to fetch", () =>
     makeOverlay(box);
     for (const args of [["sync", "--version", V1], ["prebuild"]]) {
       const run = box.comb(...args);
-      assertFails(run, `There is no T3 Code clone at ${box.clone}`, "git clone https://github.com/pingdotgg/t3code.git");
+      assertFails(run, `There is no T3 Code clone at ${box.clone}`, "git clone --filter=blob:none https://github.com/pingdotgg/t3code.git");
       assert.doesNotMatch(run.stderr, /fatal:/);
     }
   }));
 
 test("a clone folder that is not the top of a Git repository is refused with its reason", () =>
   withRoot((box) => {
-    const create = `git clone https://github.com/pingdotgg/t3code.git "${box.clone}"`;
+    const create = `git clone --filter=blob:none https://github.com/pingdotgg/t3code.git "${box.clone}"`;
     mkdirSync(box.clone, { recursive: true });
     assertFails(buildUntilReset(box), `${box.clone} is not a T3 Code clone`, "not a git repository", create);
     // The same folder inside a repository, such as a home folder kept in Git.

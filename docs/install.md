@@ -18,7 +18,7 @@ Install, update, roll back, and remove Comb on macOS. `bin/comb` does not work o
 
 ### Node and pnpm versions
 
-Recent Nightlies (such as `0.1.19-nightly.20261230.7045`) ask for Node 26.15.1 (`engines.node`) and pnpm 12.26.0 (`packageManager`) in T3 Code's `package.json`. Node 24 works, but the install can print an `Unsupported engine` warning.
+T3 Code asks for its own Node and pnpm versions. pnpm 10 and newer fetch the right pnpm by themselves. Node 24 works, but the install can print an `Unsupported engine` warning.
 
 ### Where Comb looks for tools
 
@@ -41,10 +41,10 @@ If `~/.local/bin/heavy-job` exists (a job queue some setups use), Comb runs the 
 1. Clone T3 Code to the path Comb expects:
 
    ```sh
-   git clone https://github.com/pingdotgg/t3code.git ~/repos/t3code
+   git clone --filter=blob:none https://github.com/pingdotgg/t3code.git ~/repos/t3code
    ```
 
-   Skip this if you already have a clone there. Its `origin` must serve the Nightly tags, as `pingdotgg/t3code` does. A fork often does not have them.
+   `--filter=blob:none` downloads old file versions only when they are needed, which makes the clone about a third of the size. Skip this step if you already have a clone there. Its `origin` must serve the Nightly tags, as `pingdotgg/t3code` does. A fork often does not have them.
 
 2. Clone this repo into a folder you will keep, then build and publish Comb for your installed app version:
 
@@ -52,6 +52,8 @@ If `~/.local/bin/heavy-job` exists (a job queue some setups use), Comb runs the 
    git clone https://github.com/greglum/comb.git && cd comb
    bin/comb sync
    ```
+
+   The first build takes a few minutes, mostly to install packages. Later ones take about a minute.
 
 3. Check that `Match` says `yes` and `Sidebar edits` says `in place` (including fallback edits):
 
@@ -187,7 +189,11 @@ The build before this one can be for an older Nightly. Then `Match` says `NO` un
    - `~/.local/share/t3-comb` (builds and state)
    - `~/.local/state/t3-comb` (logs)
    - `~/repos/.worktrees/t3code/comb-build` (the build worktree). Then run `git -C ~/repos/t3code worktree prune` so Git forgets it.
+   - the worktree from [Make it your own](#make-it-your-own) and its branches, if you made one
+   - `~/repos/t3code`, if you cloned it only for Comb
    - your `comb` checkout. Remove it last, because step 2 runs from it.
+
+   Then `pnpm store prune` frees the downloaded packages that no other project uses. Comb's view settings stay in T3 Code's [local storage](./privacy-and-security.md#browser-localstorage), where nothing else reads them.
 
 ## Troubleshooting
 
@@ -204,7 +210,7 @@ Start with `bin/comb status`. It shows versions, `Match`, `Comb source`, the bac
 | `Match` says `NO, published files are missing or damaged` | Run the command that `Match` names. It is `bin/comb sync --browser-tests` if that build failed the browser tests of a release. |
 | `Comb needs T3 Code Nightly` | Install Nightly in `/Applications`, or set `T3_COMB_APP`. The app may also be updating, so try again in a moment. |
 | `This is Node ...` | Install Node 24 or newer, then open a new terminal. |
-| Comb needs `pnpm` and did not find it | Install it with `brew install pnpm` or `npm install -g pnpm`. See [where Comb looks](#where-comb-looks-for-tools). |
+| Comb needs `pnpm` and did not find it, or it is too old | Install or update it with `brew install pnpm` or `npm install -g pnpm`. See [where Comb looks](#where-comb-looks-for-tools). |
 | `The background run needs Node 24 or newer at a lasting path` | Install Node with Homebrew, or set an fnm default, then run the command again. |
 | `There is no T3 Code clone` | Do step 1 of the [first run](#first-run). |
 | Comb cannot fetch the Nightly tag | The message lists the likely reasons: your `origin` is a fork without the tags, the tag is not published yet, or you are offline. |
