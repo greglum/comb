@@ -109,7 +109,7 @@ The card appears once `agent/github-profile.json` exists. That file lists public
 
 ### How shipping checks
 
-A small script makes two `gh` calls at most every 15 minutes during normal runs (`--force` skips the ordinary 15-minute wait). After a failure it backs off for 15, 30, and 60 minutes, and after a rate limit it keeps the wait GitHub asks for.
+A small script makes two `gh` calls at most every 15 minutes during normal runs (`--force` checks now). After a failure it backs off for 15, 30, and 60 minutes, and after a rate limit it keeps the wait GitHub asks for.
 
 ### Turn off shipping
 
@@ -126,7 +126,7 @@ To hide the card but keep the data, use the `Widgets` menu.
 
 - Check that your `comb` folder is a project in T3 Code.
 - Run `bin/comb status`. `GitHub inbox` and `GitHub profile` show whether each background job is loaded.
-- Run the check command once by hand. It prints a one-line result, such as `gh is not signed in`.
+- Run the check command once by hand. It prints a one-line result, such as `gh is not signed in`. Once you fixed the cause, add `--force` to check at once.
 - Check that the card is on in the `Widgets` menu.
 - Read the job logs, which hold only failures: `~/.local/state/t3-comb/logs/github-inbox.log` and `github-profile.log`.
 

@@ -26,7 +26,7 @@ Optional. See the [GitHub guide](./github-integrations.md).
 | `bin/comb github-inbox` | Check GitHub notifications once. `--force` checks now instead of waiting. If that check works, it ends a wait left by earlier failures. A wait that GitHub asked for still holds for the checks after it. So does a wait saved by an older Comb version, which did not record who asked for it |
 | `bin/comb install-inbox-agent` | Check GitHub notifications every minute in the background |
 | `bin/comb uninstall-inbox-agent` | Stop the background notification check |
-| `bin/comb github-profile` | Check GitHub pull request and contribution stats once. `--force` skips the 15-minute wait, but not a wait after a failure or rate limit |
+| `bin/comb github-profile` | Check GitHub pull request and contribution stats once. `--force` checks now, also after a failure. A wait for a rate limit still holds |
 | `bin/comb install-profile-agent` | Check GitHub pull request and contribution stats every 15 minutes in the background |
 | `bin/comb uninstall-profile-agent` | Stop the background stats check |
 

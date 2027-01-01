@@ -383,17 +383,18 @@ test("every failure keeps the last good profile and stores only fixed wording", 
   }
 });
 
-test("failures back off for 15, 30 and 60 minutes, force respects that, and a success resets it", MAC_ONLY, () =>
+test("failures back off for 15, 30 and 60 minutes, force ends that, and a success resets it", MAC_ONLY, () =>
   withProfile(async (profile) => {
     for (const [index, waitSec] of [900, 1800, 3600, 3600].entries()) {
-      await profile.sync([http(502)], { force: index % 2 === 0 });
+      await profile.sync([http(502)]);
       assert.equal(profile.state().consecutiveFailures, index + 1);
       profile.clock += waitSec * 1000 - 1000;
-      const skipped = await profile.sync([], { force: true });
-      assert.deepEqual([skipped.status, skipped.waitSec], ["skipped", 1]);
+      const skipped = await profile.sync([]);
+      assert.deepEqual([skipped.status, skipped.reason, skipped.waitSec], ["skipped", "GitHub unavailable", 1]);
       profile.clock += 1000;
     }
-    await profile.sync(good());
+    await profile.sync([http(401)]);
+    assert.equal((await profile.sync(good(), { force: true })).status, "updated", "after the sign-in is fixed");
     assert.deepEqual([profile.state().consecutiveFailures, profile.snapshot().staleReason], [0, null]);
     await profile.sync([http(502)], { force: true });
     assert.equal(profile.state().nextAllowedAt, profile.clock + 900_000);
