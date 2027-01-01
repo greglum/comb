@@ -8,7 +8,7 @@ Install, update, roll back, and remove Comb on macOS. `bin/comb` does not work o
 
 | You need | Details |
 | --- | --- |
-| T3 Code [**Nightly**](https://t3.codes/download?channel=nightly) | At `/Applications/T3 Code (Nightly).app`. If it is somewhere else, set `T3_COMB_APP` to its path. Stable builds do not work. |
+| T3 Code [**Nightly**](https://t3.codes/download?channel=nightly) | An up-to-date copy at `/Applications/T3 Code (Nightly).app`. If it is somewhere else, set `T3_COMB_APP` to its path. Stable builds do not work. |
 | Git and `pnpm` 10 or newer | In a folder that [Comb searches](#where-comb-looks-for-tools). |
 | Node 24 or newer | See [Node and pnpm versions](#node-and-pnpm-versions). |
 | About 10 GB of free disk space | About 5.7 GB for the build worktree, plus the T3 Code clone and the package cache. |
@@ -90,7 +90,7 @@ Comb is yours to change. You, or your agent, edit its source in a T3 Code worktr
    )
    ```
 
-2. Edit the files in `apps/web/src/comb/` there. To see changes live, follow [T3 Code's guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md#watch-your-agents-edits-live).
+2. Edit the files in `apps/web/src/comb/` there. To see changes live, follow [T3 Code's guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md).
 3. Commit your edits in that worktree. Then save them into your `comb` folder, commit, and build:
 
    ```sh
@@ -202,20 +202,20 @@ Start with `bin/comb status`. It shows versions, `Match`, `Comb source`, the bac
 | What you see | What to do |
 | --- | --- |
 | `Match` says `NO, Comb is on another version than the app` | Run the command that `Match` names. If it names none, you rolled back: see [Roll back](#roll-back). |
-| Comb says `Comb was built for a different T3 version` | The versions differ. Run `bin/comb status` to check the updater. The notice alone cannot tell whether an update is in progress. |
+| Comb says `T3 version changed` | The versions differ. Run `bin/comb status` to check the updater. The notice alone cannot tell whether an update is in progress. |
 | `Comb source` says `CHANGED` | The published build is not from this checkout's current source, for example after `git pull`. Run the command that row names. |
 | `Comb source` says `HELD, you rolled back` | See [Roll back](#roll-back). |
 | `Comb source` names failed browser tests | Fix the source, or run `bin/comb sync --browser-tests` again. `HELD` means the build is not live: the background run skips it, and a plain `bin/comb sync` publishes it anyway. `current` means it is already live, and a plain `bin/comb sync` leaves it there. |
 | A job says its last run `exited with code ...` | For `Background run`, check `Last failure` and `Problems` in the same output, then `agent.log` in the [log folder](#troubleshooting). For a GitHub job, check `github-inbox.log` or `github-profile.log` there. |
 | `Match` says `NO, published files are missing or damaged` | Run the command that `Match` names. It is `bin/comb sync --browser-tests` if that build failed the browser tests of a release. |
 | `Comb needs T3 Code Nightly` | Install Nightly in `/Applications`, or set `T3_COMB_APP`. The app may also be updating, so try again in a moment. |
-| `This is Node ...` | Install Node 24 or newer, then open a new terminal. |
+| `This is Node ...`, or `env: node: No such file or directory` | Install Node 24 or newer, then open a new terminal. |
 | Comb needs `pnpm` and did not find it, or it is too old | Install or update it with `brew install pnpm` or `npm install -g pnpm`. See [where Comb looks](#where-comb-looks-for-tools). |
 | `The background run needs Node 24 or newer at a lasting path` | Install Node with Homebrew, or set an fnm default, then run the command again. |
 | `There is no T3 Code clone` | Do step 1 of the [first run](#first-run). |
 | Comb cannot fetch the Nightly tag | The message lists the likely reasons: your `origin` is a fork without the tags, the tag is not published yet, or you are offline. |
 | `Another Comb run is busy` | Wait for it to finish, then try again. |
-| `Comb cannot add its sidebar entry` | The new Nightly changed the files Comb edits. Nothing was published, and the build you had stays in use. Run `git pull`, then `bin/comb sync`. Until there is a fix, use `View > Restore Bundled Frontend` if the old build does not work. |
+| `Comb cannot add its sidebar entry`, or `This Comb may not fit T3 Code` | Your Nightly and this Comb do not fit together. Nothing was published, and the build you had stays in use. Update T3 Code if it is not the newest Nightly, run `git pull`, then `bin/comb sync`. Until there is a fix, use `View > Restore Bundled Frontend` if the old build does not work. |
 | The page is blank or stuck | Choose `View > Restore Bundled Frontend`. The desktop app owns this menu, so it still works. |
 | The GitHub cards do not show | See [If a card does not show](./github-integrations.md#if-a-card-does-not-show). |
 
