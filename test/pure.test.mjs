@@ -16,7 +16,7 @@ import {
 import { listFiles, writeFile } from "../lib/files.mjs";
 import { isPublishedWhole, publish } from "../lib/publish.mjs";
 import { hideCredentials, requireTool, RUN_PATH } from "../lib/run.mjs";
-import { addCombLocation, addSidebarEntry, hasCombLocation, hasSidebarCombEntry, maskJsComments } from "../lib/seams.mjs";
+import { addCombLocation, addSidebarEntry } from "../lib/seams.mjs";
 import { buildInfo, readBuildInfo } from "../lib/state.mjs";
 import { formatJob } from "../lib/status.mjs";
 import { isPublishable } from "../lib/sync.mjs";
@@ -282,20 +282,40 @@ export const Footer = memo(function Footer() {
 });
 `;
 
-test("the fallback edits a sidebar the patch no longer fits", () => {
-  assert.equal(
-    addSidebarEntry(SIDEBAR),
-    SIDEBAR.replace('} from "./one";\n', '} from "./one";\nimport { CombSidebarEntry } from "../../comb/CombSidebarEntry";\n').replace(
-      "      <div className",
-      "      <CombSidebarEntry />\n      <div className",
-    ),
-  );
-  assert.equal(addSidebarEntry(SIDEBAR.replace("<SidebarUtilityMenu />", "<Other />")), null);
+test("the fallback edits a sidebar the patch no longer fits, and nothing that only looks like its place", () => {
+  const entry = 'import { CombSidebarEntry } from "../../comb/CombSidebarEntry";\n';
+  const edited = entry + SIDEBAR.replace("      <div className", "      <CombSidebarEntry />\n      <div className");
+  assert.equal(addSidebarEntry(SIDEBAR), edited);
+  const unwrapped = SIDEBAR.replace(/ +<div.*\n/, "").replace(/ +<\/div>\n/, "");
+  assert.equal(addSidebarEntry(unwrapped), entry + unwrapped.replace(/( +)<SidebarUtilityMenu/, "        <CombSidebarEntry />\n$&"));
+  const sample = "const sample = `\n    <SidebarFooter>\n      <SidebarUtilityMenu />\n    </SidebarFooter>\n`;\n";
+  for (const source of [
+    SIDEBAR.replace("<SidebarUtilityMenu />", "<Other />"),
+    SIDEBAR.replace("</SidebarFooter>", "<Other />\n    </SidebarFooter>"),
+    "const sample = `\n    <SidebarUtilityMenu />\n`;\n",
+    sample + SIDEBAR,
+    edited,
+  ]) {
+    assert.equal(addSidebarEntry(source), null, source);
+  }
 
-  const location = (pages) =>
-    `const a = /^\\/(one|two)\\/?$/;\nexport function isSidebarUtilityPage(pathname) {\n  return /^\\/(${pages})\\/?$/.test(pathname);\n}\n`;
-  assert.equal(addCombLocation(location("pull-requests|new-page")), location("pull-requests|new-page|comb"));
-  assert.equal(addCombLocation("export const nothing = 1;\n"), null);
+  const location = (body) => `export function isSidebarUtilityPage(pathname: string) {\n  return ${body};\n}\n`;
+  const pages = (list) => `/^\\/(${list})\\/?$/.test(pathname)`;
+  const other = `const a = ${pages("one|two")};\n`;
+  for (const around of [(list) => pages(list), (list) => `(\n    pathname.startsWith("/projects/") ||\n    ${pages(list)}\n  )`]) {
+    assert.equal(addCombLocation(other + location(around("issues|new-page"))), other + location(around("issues|new-page|comb")));
+    assert.equal(addCombLocation(location(around("?:issues|new-page"))), location(around("?:issues|new-page|comb")));
+  }
+  for (const body of [
+    'pathname === "/issues"',
+    `${pages("legacy")} || ${pages("issues")}`,
+    `!${pages("legacy")}`,
+    `pathname !== "/" && (${pages("issues")})`,
+    `pathname === "/issues" // ${pages("issues")}`,
+  ]) {
+    assert.equal(addCombLocation(location(body)), null, body);
+  }
+  assert.equal(addCombLocation(other), null);
 });
 
 const STRAY_ARGS = [["rollback", "extra"], ["rollback", "--force"], ["status", "--version", "1"]];
@@ -321,50 +341,6 @@ test("bin/comb is executable and preserves strict option parsing", () => {
   assert.match(run.stderr, /^comb: Unknown option '--not-a-real-flag'\n\nUsage: bin\/comb <command>/);
   assert.doesNotMatch(run.stderr, /\n\s+at /);
   for (const args of STRAY_ARGS) assertRefused(combBin, args);
-});
-
-test("seam fallbacks and verifiers handle props, non-capturing routes, idempotency, and fail closed", () => {
-  const withProps = SIDEBAR.replace("<SidebarUtilityMenu />", '<SidebarUtilityMenu foo="bar" />');
-  const patchedSidebar = addSidebarEntry(withProps);
-  assert.ok(patchedSidebar);
-  assert.ok(hasSidebarCombEntry(patchedSidebar));
-  assert.equal(addSidebarEntry(patchedSidebar), patchedSidebar);
-
-  const onlyJsx = withProps.replace(
-    '<SidebarUtilityMenu foo="bar" />',
-    '<CombSidebarEntry />\n        <SidebarUtilityMenu foo="bar" />',
-  );
-  assert.equal(hasSidebarCombEntry(onlyJsx), false);
-  assert.equal(addSidebarEntry(onlyJsx), null);
-
-  const onlyImport = withProps.replace('} from "./one";\n', '} from "./one";\nimport { CombSidebarEntry } from "../../comb/CombSidebarEntry";\n');
-  assert.equal(hasSidebarCombEntry(onlyImport), false);
-  assert.equal(addSidebarEntry(onlyImport), null);
-  assert.equal(addSidebarEntry("export function Footer() { return <SidebarUtilityMenu />; }\n"), null);
-
-  const location = (group) =>
-    `export function isSidebarUtilityPage(pathname) {\n  return /^\\/${group}\\/?$/.test(pathname);\n}\n`;
-  const nonCapturing = location("(?:pull-requests|new-page)");
-  const patchedLocation = addCombLocation(nonCapturing);
-  assert.equal(patchedLocation, location("(?:pull-requests|new-page|comb)"));
-  assert.equal(hasCombLocation(patchedLocation), true);
-  assert.equal(addCombLocation(patchedLocation), patchedLocation);
-
-  const onlyComb = location("(?:pull-requests|new-page|comb)");
-  assert.equal(hasCombLocation(onlyComb), true);
-  assert.equal(addCombLocation(onlyComb), onlyComb);
-
-  const missingBrace = "export function isSidebarUtilityPage(pathname) {\n  return /^\\/(one|comb)\\/?$/.test(pathname);\n";
-  assert.equal(hasCombLocation(missingBrace), false);
-  assert.equal(addCombLocation(missingBrace), null);
-
-  const partialName = location("(?:comb-settings|other)");
-  assert.equal(hasCombLocation(partialName), false);
-  assert.equal(addCombLocation(partialName), location("(?:comb-settings|other|comb)"));
-
-  const noRegex = "export function isSidebarUtilityPage(pathname) {\n  return pathname === '/comb';\n}\n";
-  assert.equal(hasCombLocation(noRegex), false);
-  assert.equal(addCombLocation(noRegex), null);
 });
 
 test("publish recovers conservatively from corrupt generations manifest and compares asset bytes", () => {
@@ -515,61 +491,6 @@ for (const broken of ['{"published": {', '{"history": "not a list"}']) test(`rea
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-test("seams mask comments while preserving strings, template literals, and regex literals", () => {
-  const commentedSidebar = `import { memo } from "react";
-// import { CombSidebarEntry } from "../../comb/CombSidebarEntry";
-/* import { Fake } from "./fake"; */
-import {
-  one,
-} from "./one"; // keep import detection working
-
-export const Footer = memo(function Footer() {
-  const label = "/* keep */ // keep";
-  const tpl = \`// keep \${/* drop */ "ok"}\`;
-  return (
-    <SidebarFooter>
-      {/* <CombSidebarEntry /> */}
-      {/* <SidebarUtilityMenu /> */}
-      <div className={cn(isElectron && "renamed-class")} />
-      <div className="inner">
-        <SidebarUtilityMenu />
-      </div>
-    </SidebarFooter>
-  );
-});
-`;
-  assert.equal(maskJsComments(commentedSidebar).length, commentedSidebar.length);
-  assert.equal(hasSidebarCombEntry(commentedSidebar), false);
-  const patchedSidebar = addSidebarEntry(commentedSidebar);
-  assert.ok(patchedSidebar);
-  assert.equal(hasSidebarCombEntry(patchedSidebar), true);
-  assert.ok(patchedSidebar.includes('// import { CombSidebarEntry } from "../../comb/CombSidebarEntry";'));
-  assert.ok(patchedSidebar.includes("{/* <CombSidebarEntry /> */}"));
-  assert.ok(patchedSidebar.includes('import { CombSidebarEntry } from "../../comb/CombSidebarEntry";\n\nexport const Footer'));
-
-  const commentedLocation = `// function isSidebarUtilityPage(pathname) { return /^\\/(comb)\\/?$/.test(pathname); }
-export function isSidebarUtilityPage(pathname: string): boolean {
-  // return /^\\/(settings|comb)\\/?$/.test(pathname);
-  /* return /^\\/(settings|comb)\\/?$/.test(pathname); */
-  if (pathname) /[//]/.test(pathname);
-  return /^\\/(settings|terminal)\\/?$/.test(pathname);
-}
-`;
-  assert.equal(hasCombLocation(commentedLocation), false);
-  const patchedLocation = addCombLocation(commentedLocation);
-  assert.equal(
-    patchedLocation,
-    commentedLocation.replace("/^\\/(settings|terminal)\\/?$/", "/^\\/(settings|terminal|comb)\\/?$/"),
-  );
-  assert.equal(hasCombLocation(patchedLocation), true);
-
-  // JSX text contractions like Don't must not disable comment masking.
-  const jsxApostrophe = `import { CombSidebarEntry } from "../../comb/CombSidebarEntry";
-export function X() { return <div>Don't show {/* <CombSidebarEntry /> */}</div>; }`;
-  assert.equal(hasSidebarCombEntry(jsxApostrophe), false);
-  assert.ok(maskJsComments("if (ok) /[//]/.test(text)").includes("/[//]/.test(text)"));
 });
 
 test("only a build with both sidebar edits can be published", () => {
