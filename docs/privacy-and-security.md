@@ -13,6 +13,8 @@ What Comb sends to a model, what it stores on your machine, and what it never to
 
 Comb has no backend of its own, and it sends nothing to a model until you start a thread. Your prompt then goes to the model shown in the composer, as in T3 Code. If that model runs in the cloud, its provider gets the text. Comb adds nothing about your other threads to it.
 
+T3 Code itself also uses a second model, in Comb and without it. To name a new thread, and the branch of a new worktree, it sends your first message and its attachments to the model in `Settings > Threads > Text generation model`. For the thread name it can add the title and text of GitHub pages that your message links to. That model can be in the cloud even when your thread runs on a local one, so check that setting too.
+
 Comb can write a prompt for you, and nothing goes out until you send it:
 
 - **Suggested prompts:** fixed sentences, picked by rules from the state of the project's threads. `Review #N` adds one `owner/repo#N`, from your GitHub inbox or a thread's linked pull request.
