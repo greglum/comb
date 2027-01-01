@@ -5,6 +5,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProviderRuntimeModeLimit, ServerConfig } from "@t3tools/contracts/server";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import { trimMessageText } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
@@ -35,11 +36,16 @@ const NewThreadDraft = Schema.Struct({
   interactionMode: Schema.Literals(["default", "plan"]),
   /**
    * The thread of a launch that has left and has no answer yet. It holds back other sends until
-   * it is dismissed. The same `text` still goes out under the same thread after that, which the
-   * server starts only once.
+   * it is dismissed. After that the same `text` with the same `choices` still goes out under the
+   * same thread, which the server starts only once. Anything else is a new thread.
    */
   sent: Schema.NullOr(
-    Schema.Struct({ threadKey: Schema.String, text: Schema.String, dismissed: Schema.Boolean }),
+    Schema.Struct({
+      threadKey: Schema.String,
+      text: Schema.String,
+      choices: Schema.String,
+      dismissed: Schema.Boolean,
+    }),
   ),
 });
 export type NewThreadDraftState = typeof NewThreadDraft.Type;
@@ -185,9 +191,13 @@ export function restoreNewThreadDraft(state: NewThreadDraftState): NewThreadDraf
   return { ...withText(state, ownText(state)), replaced: null };
 }
 
+/** The server drops the spaces around a message, so they do not make it another one. */
+export const isSameMessage = (one: string, other: string): boolean =>
+  trimMessageText(one) === trimMessageText(other);
+
 /** Clears what went out, and leaves text that the user has changed since. */
 export const clearNewThreadText = (state: NewThreadDraftState, text: string): NewThreadDraftState =>
-  state.text === text ? withText(state, "") : state;
+  isSameMessage(state.text, text) ? withText(state, "") : state;
 
 /** The thread that `text` was sent to exists. */
 export const settleSentLaunch = (

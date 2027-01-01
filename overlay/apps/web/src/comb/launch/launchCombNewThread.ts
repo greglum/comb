@@ -56,7 +56,7 @@ export interface LaunchCombNewThreadInput {
 const STALE_REASON = "The launch settings changed. Review them and send again.";
 
 /** What the user agreed to run. A local thread only records its branch, so that may move on. */
-const launchIdentity = (target: ResolvedLaunchTarget) =>
+export const launchIdentity = (target: ResolvedLaunchTarget) =>
   JSON.stringify([
     target.environmentId,
     target.projectId,

@@ -310,6 +310,7 @@ test("the fallback edits a sidebar the patch no longer fits, and nothing that on
     'pathname === "/issues"',
     `${pages("legacy")} || ${pages("issues")}`,
     `!${pages("legacy")}`,
+    `!(${pages("legacy")})`,
     `pathname !== "/" && (${pages("issues")})`,
     `pathname === "/issues" // ${pages("issues")}`,
   ]) {

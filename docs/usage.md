@@ -274,7 +274,7 @@ It starts a normal T3 Code thread without leaving Comb:
 - `Plan` asks the agent to plan before it edits. It shows when the provider supports it. In a narrow composer it is in a menu, as `Plan before editing`.
 - `Enter` starts the thread and opens it. `Cmd+Enter` on macOS, or `Ctrl+Enter` elsewhere, starts it in the background.
 - The picker lists models from your ready providers, except Cursor, where only some models are allowed.
-- A draft stays with the project you typed it for. It survives a reload, but not quitting the app.
+- A draft stays with the project you typed it for. It survives a reload, unless the browser storage is full, but not quitting the app.
 - `Full draft` moves your text to T3 Code's own composer.
 
 To ask about a thread, use T3 Code itself: `/side` in the thread starts a [side chat](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md#side-chats) with its context and does not interrupt it, and `@` mentions a thread in any prompt.

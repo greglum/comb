@@ -131,7 +131,7 @@ const TARGET: ResolvedLaunchTarget = {
 };
 const THREAD_KEY = "env-1:thread-1";
 const STARTED: LaunchCombNewThreadResult = { ok: true };
-const SENT = { threadKey: THREAD_KEY, text: "go", dismissed: false };
+const SENT = { threadKey: THREAD_KEY, text: "go", choices: "", dismissed: false };
 
 const typed = (text: string) => editNewThreadText(EMPTY_NEW_THREAD_DRAFT, text);
 const store = (change: (current: NewThreadDraftState) => NewThreadDraftState) =>
@@ -345,7 +345,11 @@ describe("launchNewThreadDraft", () => {
       store((draft) => ({ ...draft, sent: { ...draft.sent!, dismissed: true } }));
     const ids: string[] = [];
     const held: (string | undefined)[] = [];
+    let target = TARGET;
     const { send } = start({
+      get resolution() {
+        return { status: "ready" as const, target };
+      },
       launchThread: launchCombNewThread,
       startTurn: async ({ input }) => {
         input.onSent?.();
@@ -361,14 +365,20 @@ describe("launchNewThreadDraft", () => {
     expect(ids).toHaveLength(1);
     expect(readNewThreadDraft(SCOPE).text).toBe("go");
     dismiss();
+    store((draft) => editNewThreadText(draft, "go \n"));
     await send();
     expect(ids[1]).toBe(ids[0]);
-    // Another message is another thread.
+    // Another message or another model is another thread, or the server would answer with the first.
     dismiss();
     store((draft) => editNewThreadText(draft, "go on"));
     await send();
-    expect(ids).toHaveLength(3);
-    expect(ids[2]).not.toBe(ids[0]);
+    dismiss();
+    const model = { ...TARGET.modelSelection, model: "gpt-y" };
+    store((draft) => ({ ...draft, model }));
+    target = { ...TARGET, modelSelection: model };
+    await send();
+    expect(new Set(ids.slice(1)).size).toBe(3);
+    expect(ids).toHaveLength(4);
     expect(held).toEqual(ids.map((id) => `env-1:${id}`));
   });
 

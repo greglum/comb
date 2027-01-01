@@ -28,11 +28,16 @@ import { type FleetProvider, resolveReadyProviders } from "../fleetProviders";
 import type { CombData } from "../host";
 import type { CombFilter } from "../types";
 import type { CombActions } from "../useCombActions";
-import { launchCombNewThread, type LaunchCombNewThreadInput } from "./launchCombNewThread";
+import {
+  launchCombNewThread,
+  launchIdentity,
+  type LaunchCombNewThreadInput,
+} from "./launchCombNewThread";
 import {
   chosenModel,
   clearNewThreadText,
   editNewThreadText,
+  isSameMessage,
   launchChoice,
   type LiveLaunchState,
   type NewThreadDraftState,
@@ -140,8 +145,11 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
   if (!tryAcquireNewThreadDispatch(scopeKey)) return false;
   const { target } = resolution;
   const { environmentId } = target;
-  const earlier = draft.sent?.text === text ? parseScopedThreadKey(draft.sent.threadKey) : null;
-  const threadId = earlier?.environmentId === environmentId ? earlier.threadId : newThreadId();
+  const { sent } = draft;
+  const choices = launchIdentity(target);
+  const isRetry = sent !== null && sent.choices === choices && isSameMessage(sent.text, text);
+  const threadId =
+    (isRetry ? parseScopedThreadKey(sent.threadKey) : null)?.threadId ?? newThreadId();
   const threadKey = scopedThreadKey(scopeThreadRef(environmentId, threadId));
   try {
     const result = await launchThread({
@@ -151,7 +159,7 @@ export async function launchNewThreadDraft(input: LaunchNewThreadDraftInput): Pr
       onSent: () =>
         updateNewThreadDraft(scopeKey, (current) => ({
           ...current,
-          sent: { threadKey, text, dismissed: false },
+          sent: { threadKey, text, choices, dismissed: false },
         })),
       messages: input.messages,
       startTurn: input.startTurn,

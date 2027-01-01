@@ -13,7 +13,12 @@ What Comb sends to a model, what it stores on your machine, and what it never to
 
 Comb has no backend of its own, and it sends nothing to a model until you start a thread. Your prompt then goes to the model shown in the composer, as in T3 Code. If that model runs in the cloud, its provider gets the text. Comb adds nothing about your other threads to it.
 
-T3 Code itself also uses a second model, in Comb and without it. To name a new thread, and the branch of a new worktree, it sends your first message and its attachments to the model in `Settings > Threads > Text generation model`. For the thread name it can add the title and text of GitHub pages that your message links to. That model can be in the cloud even when your thread runs on a local one, so check that setting too.
+T3 Code itself also sends your first message and its attachments to other models, in Comb and without it:
+
+- **To name the thread:** the `Text generation model` in `Settings > Threads`. It can also get the title and text of GitHub pages that your message links to.
+- **To name the branch of a new worktree:** the `Source control writer model` in `Settings > Source control & issues`. When that is off, it is the text generation model.
+
+Either one can be in the cloud even when your thread runs on a local model, so check both settings.
 
 Comb can write a prompt for you, and nothing goes out until you send it:
 
@@ -60,7 +65,7 @@ Most of this is in local storage. The two session storage rows last only until t
 | `t3comb:history-views:v1` | Up to 30 saved Fleet map History views. Each holds the name you typed, the filter values you picked, and any start or end day you set. An end you leave open is saved as open. Branch names, tags, and model names are stored as plain text. Accounts, projects, and environments are stored as IDs. It holds no search text, thread titles, or messages, unless you type them into a view name. Comb never puts saved views in a prompt. To remove one, use `Filter` > `Saved views` > `Delete view`. |
 | `t3comb:github-inbox-dismissed:v1` | Notifications you hid with `Hide until updated`. It holds only notification IDs and their update times, for up to 200. |
 | `t3code:thread-search-history:v1` | T3 Code's own search history. When you open a search result, Comb adds the words you searched for. |
-| `t3comb:new-thread:v1:default` (session storage) | A new-thread message that is unsent, set aside by a suggestion, or may have been sent: its text, its project, model, and workspace choices, and the ID of any thread it may have started. Comb removes it once the message is sent or cleared and any text set aside is restored. |
+| `t3comb:new-thread:v1:default` (session storage) | A new-thread message that is unsent, set aside by a suggestion, or may have been sent: its text, its project, model, and workspace choices (with the project's folder path once it was sent), and the ID of any thread it may have started. Comb removes it once the message is sent or cleared and any text set aside is restored. |
 | `t3comb:restore-sidebar` (session storage) | A small flag, so Comb can reopen the T3 Code sidebar when you leave. |
 
 If saved settings, widget choices, or hidden notifications cannot be read in full, Comb keeps a copy under the same key with `:rejected` added. Saved History views get no such copy. Comb skips entries it cannot read and drops them the next time you save or delete a view.
