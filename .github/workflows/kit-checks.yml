@@ -1,0 +1,43 @@
+# Installed by greglum/workflow-kit: workflow lint, workflow audit, secret scan,
+# CodeQL and PR size labels. Edited for Comb: no stale sweep, and a run on main
+# never cancels another. The installer's --force undoes those edits.
+name: Kit checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "2 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: kit-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    uses: greglum/workflow-kit/.github/workflows/security.yml@bf4cb3355333f1666db08dc713dc29ea4613e200 # v1.2.8
+    permissions:
+      contents: read
+      security-events: write
+
+  codeql:
+    uses: greglum/workflow-kit/.github/workflows/codeql.yml@bf4cb3355333f1666db08dc713dc29ea4613e200 # v1.2.8
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      languages: '["actions","javascript-typescript"]'
+
+  hygiene:
+    # Size labels only. The kit's stale sweep cannot leave pull requests out, so it
+    # would comment on and close contributors' work. Forks get no label because
+    # their token is read-only.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    uses: greglum/workflow-kit/.github/workflows/hygiene.yml@bf4cb3355333f1666db08dc713dc29ea4613e200 # v1.2.8
+    permissions:
+      issues: write
+      pull-requests: write
