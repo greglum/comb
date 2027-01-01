@@ -193,7 +193,7 @@ The build before this one can be for an older Nightly. Then `Match` says `NO` un
    - `~/repos/t3code`, if you cloned it only for Comb
    - your `comb` checkout. Remove it last, because step 2 runs from it.
 
-   Then `pnpm store prune` frees the downloaded packages that no other project uses. Comb's view settings stay in T3 Code's [local storage](./privacy-and-security.md#browser-localstorage), where nothing else reads them.
+   Then `pnpm store prune` frees the downloaded packages that no other project uses. Comb's view settings stay in T3 Code's [browser storage](./privacy-and-security.md#browser-storage), where nothing else reads them.
 
 ## Troubleshooting
 

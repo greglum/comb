@@ -2,7 +2,7 @@
 
 What Comb sends to a model, what it stores on your machine, and what it never touches.
 
-[Trust](#trust) · [What the model sees](#what-the-model-sees) · [Files](#files-on-your-machine) · [localStorage](#browser-localstorage) · [Untrusted input](#untrusted-input) · [Safety rails](#safety-rails)
+[Trust](#trust) · [What the model sees](#what-the-model-sees) · [Files](#files-on-your-machine) · [Browser storage](#browser-storage) · [Untrusted input](#untrusted-input) · [Safety rails](#safety-rails)
 
 ## Trust
 
@@ -47,7 +47,9 @@ Comb does not add either file to a prompt, apart from the links and `owner/repo#
 
 Builds, state, and logs stay in `~/.local/share/t3-comb` and `~/.local/state/t3-comb`.
 
-## Browser localStorage
+## Browser storage
+
+Most of this is in local storage. The two session storage rows last only until their window closes.
 
 | Key | Holds |
 | --- | --- |
@@ -58,7 +60,8 @@ Builds, state, and logs stay in `~/.local/share/t3-comb` and `~/.local/state/t3-
 | `t3comb:history-views:v1` | Up to 30 saved Fleet map History views. Each holds the name you typed, the filter values you picked, and any start or end day you set. An end you leave open is saved as open. Branch names, tags, and model names are stored as plain text. Accounts, projects, and environments are stored as IDs. It holds no search text, thread titles, or messages, unless you type them into a view name. Comb never puts saved views in a prompt. To remove one, use `Filter` > `Saved views` > `Delete view`. |
 | `t3comb:github-inbox-dismissed:v1` | Notifications you hid with `Hide until updated`. It holds only notification IDs and their update times, for up to 200. |
 | `t3code:thread-search-history:v1` | T3 Code's own search history. When you open a search result, Comb adds the words you searched for. |
-| `t3comb:restore-sidebar` | A small flag, so Comb can reopen the T3 Code sidebar when you leave. |
+| `t3comb:new-thread:v1:default` (session storage) | A new-thread message that is unsent, set aside by a suggestion, or may have been sent: its text, its project, model, and workspace choices, and the ID of any thread it may have started. Comb removes it once the message is sent or cleared and any text set aside is restored. |
+| `t3comb:restore-sidebar` (session storage) | A small flag, so Comb can reopen the T3 Code sidebar when you leave. |
 
 If saved settings, widget choices, or hidden notifications cannot be read in full, Comb keeps a copy under the same key with `:rejected` added. Saved History views get no such copy. Comb skips entries it cannot read and drops them the next time you save or delete a view.
 

@@ -240,7 +240,7 @@ In `Accounts` mode, a ring around each account shows how much of its limit is le
 
 In History, press a thread to select it, then press `Open thread` to open it in full. On the map you can also double-press it. The steps below apply to the other views.
 
-- Press a thread to open its live chat, composer included, in a drawer beside the map. On a narrow map the drawer covers it. Comb's own composer is hidden while the drawer is open, and keeps your text.
+- Press a thread to open its live chat, composer included, in a drawer beside the map. The thread stays on the map while its chat is open. On a narrow map the drawer covers it. Comb's own composer is hidden while the drawer is open, and keeps your text.
 - Double-press a thread, or press `Open full`, to open the full thread.
 - The drawer offers `Settle`, and `Snooze` or `Wake`. `Settle` is left out for failed and limit-stopped threads.
 - `Neighbors` lists linked threads, marked `Parent`, `Subagent`, or `Child`.
@@ -259,7 +259,7 @@ A project in `Node info` also shows its active providers and models and its GitH
 
 `Notifications` shows recent thread activity on this device: approvals, questions, actions you need to take, guest requests, failures, usage limits, permission denials, and completions.
 
-- Switch between `Unread` and `History`. Use `Mark all read`, `Dismiss`, or `Clear all`, or press a row to open its thread.
+- Switch between `Unread` and `History`. Use `Mark all read`, `Dismiss`, or `Clear all`, or press a row to open its thread. Opening a thread marks its notifications read.
 - Comb's sidebar entry records events on every T3 Code route that shows the sidebar, not only on the Comb page. It needs no server changes.
 - It is not an exact copy of your system notifications or the app's badge count. It keeps the newest 100 items and does not backfill successful completions that finished while T3 Code was closed. Completions follow T3 Code's own alert setting.
 
@@ -273,6 +273,7 @@ It starts a normal T3 Code thread without leaving Comb:
 - `Plan` asks the agent to plan before it edits. It shows when the provider supports it. In a narrow composer it is in a menu, as `Plan before editing`.
 - `Enter` starts the thread and opens it. `Cmd+Enter` on macOS, or `Ctrl+Enter` elsewhere, starts it in the background.
 - The picker lists models from your ready providers, except Cursor, where only some models are allowed.
+- A draft stays with the project you typed it for. It survives a reload, but not quitting the app.
 - `Full draft` moves your text to T3 Code's own composer.
 
 To ask about a thread, use T3 Code itself: `/side` in the thread starts a [side chat](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md#side-chats) with its context and does not interrupt it, and `@` mentions a thread in any prompt.
