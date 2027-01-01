@@ -58,13 +58,14 @@ You do not need to set any of these for a normal install.
 | `T3_COMB_APP` | `/Applications/T3 Code (Nightly).app` | The app bundle to build for |
 | `T3_COMB_HOME` | `~/.local/share/t3-comb` | The folder for builds, state, and publishing |
 | `T3_COMB_SOURCE` | This checkout | The folder that holds `overlay/` and `patches/` |
+| `T3_COMB_DEV_TREE` | `~/repos/.worktrees/t3code/custom-frontend` | The worktree that `bin/comb save` copies from |
 | `T3_COMB_AGENT_LABEL` | `local.t3-comb` | The launchd label of the background rebuild |
 | `VITE_T3_COMB_REPO` | Set by the build | The repo path the frontend looks for. Do not set it by hand |
 
 ### Shared rules
 
-- Relative paths in `T3_COMB_HOME`, `T3_COMB_SOURCE`, and `T3_COMB_APP` start from the folder where you run the command.
-- If any of these four `T3_COMB_*` variables is set but blank, every command stops with an error.
+- Relative paths in these variables start from the folder where you run the command.
+- If any `T3_COMB_*` variable above is set but blank, every command stops with an error.
 - The six install and uninstall commands refuse to run while `T3_COMB_HOME` is set.
 - Never set `VITE_HTTP_URL` or `VITE_WS_URL`. The desktop app supplies the backend address.
 

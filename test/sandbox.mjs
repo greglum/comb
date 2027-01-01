@@ -26,7 +26,7 @@ export function withRoot(run) {
       source: join(root, "source"),
       data: join(root, "data"),
       app: join(root, "T3 Code (Nightly).app"),
-      tree: join(root, "repos/.worktrees/t3code/custom-frontend"),
+      tree: join(root, "dev tree"),
       clone: join(root, "repos/t3code"),
       buildTree: join(root, "repos/.worktrees/t3code/comb-build"),
     };
@@ -38,6 +38,7 @@ export function withRoot(run) {
           T3_COMB_HOME: box.data,
           T3_COMB_SOURCE: box.source,
           T3_COMB_APP: box.app,
+          T3_COMB_DEV_TREE: box.tree,
           // lockf is only on macOS, and nothing else uses these folders.
           T3_COMB_LOCKED: "1",
         },

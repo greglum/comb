@@ -613,17 +613,17 @@ test("a relative path override means the folder the command was started in, also
   try {
     const configUrl = pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), "../lib/config.mjs")).href;
     const script = `
-      const { DATA, SOURCE, APP } = await import(${JSON.stringify(configUrl)});
-      const { T3_COMB_HOME, T3_COMB_SOURCE, T3_COMB_APP } = process.env;
-      console.log(JSON.stringify([[DATA, SOURCE, APP], [T3_COMB_HOME, T3_COMB_SOURCE, T3_COMB_APP]]));
+      const { DATA, SOURCE, APP, DEV_TREE } = await import(${JSON.stringify(configUrl)});
+      const { T3_COMB_HOME, T3_COMB_SOURCE, T3_COMB_APP, T3_COMB_DEV_TREE } = process.env;
+      console.log(JSON.stringify([[DATA, SOURCE, APP, DEV_TREE], [T3_COMB_HOME, T3_COMB_SOURCE, T3_COMB_APP, T3_COMB_DEV_TREE]]));
     `;
     const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
       cwd,
-      env: { ...process.env, T3_COMB_HOME: "home", T3_COMB_SOURCE: "./source", T3_COMB_APP: "T3.app" },
+      env: { ...process.env, T3_COMB_HOME: "home", T3_COMB_SOURCE: "./source", T3_COMB_APP: "T3.app", T3_COMB_DEV_TREE: "tree" },
       encoding: "utf8",
     });
     assert.equal(run.status, 0, run.stderr);
-    const expected = ["home", "source", "T3.app"].map((name) => join(cwd, name));
+    const expected = ["home", "source", "T3.app", "tree"].map((name) => join(cwd, name));
     assert.deepEqual(JSON.parse(run.stdout), [expected, expected]);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -694,7 +694,7 @@ test("save refuses private overlay modules and names before it writes anything",
     const script = `const { save } = await import(${JSON.stringify(overlayUrl)}); save({ force: true });`;
     const save = () =>
       spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-        env: { ...process.env, HOME: root, T3_COMB_HOME: join(root, "home"), T3_COMB_SOURCE: source },
+        env: { ...process.env, HOME: root, T3_COMB_HOME: join(root, "home"), T3_COMB_SOURCE: source, T3_COMB_DEV_TREE: undefined },
         encoding: "utf8",
       });
 

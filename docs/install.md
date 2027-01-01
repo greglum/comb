@@ -97,7 +97,7 @@ Comb is yours to change. You, or your agent, edit its source in a T3 Code worktr
    bin/comb sync
    ```
 
-Do not edit `overlay/` by hand, because `save` replaces it. The worktree path is set in `lib/config.mjs`.
+Do not edit `overlay/` by hand, because `save` replaces it. To keep the worktree somewhere else, set [`T3_COMB_DEV_TREE`](./cli-reference.md#environment-variables) when you run `save`.
 
 A new Nightly needs only `bin/comb sync`, as below. To move your changes onto a new **Comb** version, do not use `git pull`, because both sides changed the generated files. Commit your work in both folders, then run this from your `comb` folder. It starts a new branch in each folder, adds the new Comb, and copies your commits on top. Your old branches stay.
 

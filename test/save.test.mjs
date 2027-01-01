@@ -245,7 +245,7 @@ test("save exports only the commit and removes only what it checked when files c
 
     // A draft that is dropped again right after it was read leaves Git clean.
     writeFileSync(keep, "draft\n");
-    const draft = saveWhile("readFileSync", `custom-frontend/${COMB_DIR}keep.ts`, `(write) => write(${JSON.stringify(keep)}, "keep\\n")`);
+    const draft = saveWhile("readFileSync", `dev tree/${COMB_DIR}keep.ts`, `(write) => write(${JSON.stringify(keep)}, "keep\\n")`);
     assertFails(draft, "uncommitted changes", `\n  ${COMB_DIR}keep.ts\n`);
     assert.equal(git(box.tree, "status", "--porcelain"), "");
     assert.equal(readFileSync(overlay("keep.ts"), "utf8"), "keep\n");
