@@ -3,7 +3,7 @@ import { ChevronRightIcon, ListFilterIcon, PinIcon, PlusIcon } from "lucide-reac
 
 import { cn } from "../../lib/utils";
 import { textDirection } from "../../textDirection";
-import { isPinnedGroup } from "../cuts";
+import { isPinnedGroup, NONE_KEY } from "../cuts";
 import type { CombData } from "../host";
 import { DIMENSION_LABELS, STATE_LABELS } from "../labels";
 import { groupIcon, CombMachineIcon, StateMark } from "../marks";
@@ -32,7 +32,7 @@ interface HeadingProps extends GroupRowActions {
 
 /** What a new thread can be opened in or on. "Not in a group" is no place to open one. */
 const takesNewThread = ({ key, dimension }: GroupRow["group"]) =>
-  key !== "~none" && (dimension === "project" || dimension === "account" || dimension === "group");
+  key !== NONE_KEY && (dimension === "project" || dimension === "account" || dimension === "group");
 
 export function OutlineGroupRow(props: HeadingProps) {
   const { item, row, isCursor, onFlip, onGroupContextMenu } = props;
@@ -94,7 +94,7 @@ function PinnedHeading({ row: { group, open } }: { row: GroupRow }) {
 function OrdinaryHeading({ row: { group, open }, isEngaged, data }: HeadingProps) {
   const icon = group.dimension === "state" ? null : groupIcon(group, data);
   // A section of the list, as Pinned is, and not the name of a project, account or family.
-  const isSection = group.dimension === "state" || group.key === "~none";
+  const isSection = group.dimension === "state" || group.key === NONE_KEY;
   // Every thread of a project is on one machine, so the heading names it for all of them.
   const machine =
     data.multiMachine === true && group.dimension === "project"

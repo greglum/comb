@@ -36,7 +36,6 @@ import {
 import { Separator } from "../../components/ui/separator";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { cn } from "../../lib/utils";
-import { useEnvironmentLabel } from "../../state/environments";
 import { textDirection } from "../../textDirection";
 import { stateLabelOf } from "../cuts";
 import { launchProjectKey } from "../launch/resolveLaunchTarget";
@@ -57,6 +56,7 @@ import {
   isRoutineInboxReason,
   reasonLabel,
 } from "./githubInbox";
+import { ProjectPlace } from "./GithubShippingEnriched";
 import { useGithubInboxDismissals } from "./githubInboxDismissals";
 import type { InboxDraftRequest, InboxDraftResult } from "./CombHomeComposer";
 
@@ -110,7 +110,6 @@ function ProjectOption({
   readonly project: EnvironmentProject;
   readonly ambiguous: boolean;
 }) {
-  const machine = useEnvironmentLabel(project.environmentId) ?? project.environmentId;
   return (
     <span className="flex min-w-0 items-baseline gap-1.5">
       <span dir="auto" className="min-w-0 truncate">
@@ -118,10 +117,7 @@ function ProjectOption({
       </span>
       {ambiguous ? (
         <span className="shrink-0 text-2xs text-muted-foreground">
-          <bdi>{machine}</bdi>
-          {/* The end, since IDs made at about the same time can start alike. */}
-          {" · "}
-          <bdi>{project.id.slice(-8)}</bdi>
+          <ProjectPlace project={project} />
         </span>
       ) : null}
     </span>
@@ -723,17 +719,15 @@ function InboxPanel({
           {inbox.staleReason}
         </p>
       ) : null}
-      {items.length === 0 ? (
+      {shownItems.length === 0 ? (
         <p className="px-2 py-1 text-sm text-muted-foreground">
-          {inbox.checkedAt === null ? "GitHub has not been checked yet" : "No unread notifications"}
-        </p>
-      ) : listedItems.length === 0 ? (
-        <p className="px-2 py-1 text-sm text-muted-foreground">
-          All notifications in this batch are hidden.
-        </p>
-      ) : shownItems.length === 0 ? (
-        <p className="px-2 py-1 text-sm text-muted-foreground">
-          No direct notifications in this batch.
+          {items.length > 0
+            ? listedItems.length === 0
+              ? "All notifications in this batch are hidden."
+              : "No direct notifications in this batch."
+            : inbox.checkedAt === null
+              ? "GitHub has not been checked yet"
+              : "No unread notifications"}
         </p>
       ) : (
         <ul ref={listRef} className="flex min-w-0 flex-col">

@@ -9,7 +9,7 @@ import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useSidebarVisibility } from "../../components/ui/sidebar";
 import { useDelayedStatus } from "../../hooks/useDelayedStatus";
 import { cn } from "../../lib/utils";
-import { isPinnedGroup } from "../cuts";
+import { isPinnedGroup, NONE_KEY } from "../cuts";
 import { DisplayMenu } from "../controls/DisplayMenu";
 import { QueueToolbar } from "../controls/QueueToolbar";
 import { VersionNotice } from "../controls/VersionNotice";
@@ -49,7 +49,7 @@ const SEARCH_STATUS_DELAY = 200;
 
 /** What a heading stands for as the place of a new thread, or null when it is no place. */
 export function groupSource(group: CombGroup): ComposeTriggerSource | null {
-  if (group.key === "~none" || isPinnedGroup(group)) return null;
+  if (group.key === NONE_KEY || isPinnedGroup(group)) return null;
   switch (group.dimension) {
     case "project":
       return { kind: "explicit-project", projectKey: group.key };
@@ -382,15 +382,9 @@ export function CombOutlineOverlays({
         onToggleSettled={(each) => onSettle(each, menu?.row ?? null)}
         onWake={onWake}
         onSnoozeUntil={(each, until) => onSnoozeUntil(each, until, menu?.row ?? null)}
-        onTogglePinned={(each) => {
-          if (!bulkSettle.isBusy(each.key)) actions.togglePinned(each);
-        }}
-        onMarkRead={(each) => {
-          if (!bulkSettle.isBusy(each.key)) actions.markRead(each);
-        }}
-        onMarkUnread={(each) => {
-          if (!bulkSettle.isBusy(each.key)) actions.markUnread(each);
-        }}
+        onTogglePinned={actions.togglePinned}
+        onMarkRead={actions.markRead}
+        onMarkUnread={actions.markUnread}
         onNewThreadInProject={onNewThreadInThreadProject}
         onOpenThread={actions.open}
       />

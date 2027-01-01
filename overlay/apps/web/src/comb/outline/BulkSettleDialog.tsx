@@ -72,7 +72,7 @@ export function BulkSettleDialog({ bulkSettle }: { readonly bulkSettle: BulkSett
         <DialogHeader>
           <DialogTitle>Review threads to settle</DialogTitle>
           <DialogDescription>
-            <bdi>{openScope?.label}</bdi> · {countThreads(scopeSize)}
+            <bdi className="wrap-anywhere">{openScope?.label}</bdi> · {countThreads(scopeSize)}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>

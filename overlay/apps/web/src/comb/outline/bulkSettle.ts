@@ -116,16 +116,12 @@ export function revalidateCandidateBeforeDispatch(input: {
   readonly candidate: BulkSettleCandidate;
   readonly liveThread: CombThread | null | undefined;
   readonly shell: ThreadShell | null;
-  readonly connected: boolean;
-  readonly configLoaded: boolean;
   readonly inScope: boolean;
 }): boolean {
   const { candidate, liveThread, shell } = input;
   return (
     liveThread != null &&
     input.inScope &&
-    input.connected &&
-    input.configLoaded &&
     liveThread.activityAt === candidate.activityAt &&
     isSafeToBulkSettle(liveThread) &&
     isShellSafeToBulkSettle(shell)

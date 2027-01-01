@@ -52,6 +52,7 @@ async function openComb(
   threads: ReadonlyArray<CombThread>,
   open: string | null = null,
   globalSearch?: CombHarnessProps["globalSearch"],
+  permissions: ReadonlyArray<string> = ["orchestration:operate"],
 ) {
   await using stack = new AsyncDisposableStack();
   const seeded = new Map<Atom.Atom<unknown>, (next: unknown) => void>();
@@ -78,7 +79,7 @@ async function openComb(
   put(environmentServerConfigsAtom, new Map([[LAPTOP, config]]));
   put(
     environmentSession.sessionStateAtom(LAPTOP),
-    AsyncResult.success({ authenticated: true, permissions: ["orchestration:operate"] }),
+    AsyncResult.success({ authenticated: true, permissions }),
   );
   const shells = new Map(
     threads.map(({ ref }) => [
@@ -452,6 +453,12 @@ describe("Comb bulk settle", () => {
     await expect.element(comb.tree).toHaveFocus();
     await userEvent.keyboard("j");
     await vi.waitFor(() => expect(comb.openThread()).toBe(keyOf("k2")));
+  });
+
+  it("offers nothing on a connection that can only read", async () => {
+    await using comb = await openComb([thread("a1")], null, undefined, ["orchestration:read"]);
+    await comb.review();
+    expect(comb.offered()).toEqual({});
   });
 
   it("leaves out a thread whose own settle is under way", async () => {

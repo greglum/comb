@@ -88,7 +88,7 @@ export const KNOWN_CUTS: ReadonlyArray<CombCut> = [...BUILT_IN_CUTS, ...LEGACY_C
 const HOUR_MS = 3_600_000;
 
 // Not empty, because the address drops empty values. Git forbids "~" in branch names.
-const NONE_KEY = "~none";
+export const NONE_KEY = "~none";
 /** Saved views hold `NONE_KEY` for no tag. T3 trims tags, so none has the key a tag of that name gets. */
 const tagKey = (tag: string) => (tag === NONE_KEY ? " " + tag : tag);
 
@@ -294,7 +294,7 @@ const newest = (threads: ReadonlyArray<CombThread>, time: "activityAt" | "askedA
   threads.reduce((latest, thread) => Math.max(latest, thread[time]), 0);
 
 /** Names the machine on every label that two items share. */
-function bucketByKey<T extends { readonly label: string }>(
+export function bucketByKey<T extends { readonly label: string }>(
   items: ReadonlyArray<readonly [string, T]>,
   environmentOf: (item: T) => CombFacet,
 ): ReadonlyArray<readonly [string, T]> {

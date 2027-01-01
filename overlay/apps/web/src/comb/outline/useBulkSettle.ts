@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useQuietThreadShells } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
+import { threadTriagePermitted } from "../../state/use-orchestration-command";
 import { PINNED_GROUP_KEY, type CombSlice, type CombSpot, type CombThread } from "../types";
 import type { CombActions } from "../useCombActions";
 import {
@@ -98,8 +99,6 @@ export async function runBulkSettleBatch(input: {
         candidate,
         liveThread: live?.byKey.get(key),
         shell: adapter.readShell(ref),
-        connected: adapter.isConnected(ref.environmentId),
-        configLoaded: adapter.isConfigLoaded(ref.environmentId),
         inScope: live?.inScope(key) === true,
       });
       if (!canSettle) return;
@@ -360,6 +359,7 @@ export function useBulkSettle(input: {
     return (
       machine?.connection.phase === "connected" &&
       machine.serverConfig !== null &&
+      threadTriagePermitted(ref.environmentId) &&
       isShellSafeToBulkSettle(shellByKey.get(key) ?? null)
     );
   };

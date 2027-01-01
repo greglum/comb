@@ -7,6 +7,7 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
+import { withSingleFilterKey } from "./controls/queueSuggestions";
 import { nextQuickGroupBy } from "./cuts";
 import { narrowToState, parseQuery, queriedStates } from "./query";
 import { useFleetMapTab } from "./detail/fleetMapView";
@@ -342,14 +343,10 @@ export function CombPanes({
     cut.filters.find((filter) => filter.dimension === dimension)?.keys ?? [];
   /** Filters to one value, or lifts that filter when it is the one already applied. */
   const filterDimension = (dimension: CombDimension, key: string) => {
-    const keys = activeKeys(dimension);
-    const others = cut.filters.filter((filter) => filter.dimension !== dimension);
-    if (keys.length === 1 && keys[0] === key) {
-      settings.editCut({ filters: others });
-      return;
-    }
+    const filters = withSingleFilterKey(cut.filters, dimension, key);
+    settings.editCut({ filters });
+    if (filters.every((filter) => filter.dimension !== dimension)) return;
     setNarrowPulse(false);
-    settings.editCut({ filters: [...others, { dimension, keys: [key] }] });
     focusPane("outline");
   };
 

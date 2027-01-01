@@ -82,7 +82,10 @@ Press `G` to open it. It can:
 - expand, collapse, or reset all groups
 - mark the matching threads as read
 - start a [bulk settle review](#settle-quiet-threads-in-bulk)
+- reset the column width
 - list the keyboard shortcuts
+
+Marking as read and the settle review are not offered while you search for plain words.
 
 **Saved groups:** Comb remembers which groups you opened or closed for each grouping. While a search or filter is on, your changes last only until it changes.
 
@@ -146,7 +149,7 @@ Only read, quiet threads are eligible. Comb leaves out threads that:
 - have running subagents, or an open or draft pull request
 - are in an environment that is not connected
 
-Comb checks each thread again right before it settles it, and skips any that changed.
+Comb checks each thread again right before it settles it, and skips any that changed. If an environment disconnects partway, its threads are listed as failed. Choose `Retry failed` once it is back.
 
 ### Undo a batch
 
@@ -307,7 +310,7 @@ The Display menu (`G`) lists the queue shortcuts (it omits the Fleet map `T` sho
 | `J` / `K` | Move through the queue |
 | `Enter` | Go into the thread, or open or close a group |
 | `O` | Open the full thread |
-| `E` | Settle |
+| `E` | Settle or unsettle |
 | `S` | Snooze or wake |
 | `P` | Pin or unpin |
 | `U` | Mark as read or unread |
@@ -317,7 +320,7 @@ The Display menu (`G`) lists the queue shortcuts (it omits the Fleet map `T` sho
 | `V` | Switch between Urgency and Project, or go back to Urgency from Account or Family |
 | `/` | Search the queue, the nodes on the Fleet map, or History |
 | `T` | Go to the next urgent thread, on the Fleet map |
-| `Space` | Focus view |
+| `Space` | Focus view, or open or close a group |
 | `Esc` | Go back one step |
 
 In the composer:

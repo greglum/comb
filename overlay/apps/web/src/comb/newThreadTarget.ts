@@ -16,7 +16,7 @@ import {
   isProviderInstancePickerReady,
 } from "../providerInstances";
 import { resolveReadyProviders, type FleetServerConfig } from "./fleetProviders";
-import { isPinnedGroup } from "./cuts";
+import { isPinnedGroup, NONE_KEY } from "./cuts";
 import type { CombData } from "./host";
 import type { OutlineRow } from "./outline/rows";
 import type { CombAccount, CombCut, CombDimension, CombGroup, CombThread } from "./types";
@@ -78,9 +78,6 @@ export interface ResolveNewThreadTargetInput {
   /** Orders the project picker for an explicit source; a contextual one carries its own. */
   readonly openThread?: CombThread | null;
 }
-
-/** The key `cuts.ts` gives the threads that have no value in a dimension. */
-const NONE_KEY = "~none";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 

@@ -3,6 +3,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type AtomCommandResult,
+  isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -49,8 +50,6 @@ export type BulkUndoOutcome =
 /** What a batch needs from the app. Tests pass their own. */
 export interface BulkSettleCommandAdapter {
   readonly readShell: (ref: ScopedThreadRef) => ThreadShell | null;
-  readonly isConnected: (environmentId: EnvironmentId) => boolean;
-  readonly isConfigLoaded: (environmentId: EnvironmentId) => boolean;
   readonly settle: (ref: ScopedThreadRef) => Promise<BulkSettleOutcome>;
   readonly undoSettledEntry: (entry: SettledBatchEntry) => Promise<BulkUndoOutcome>;
 }
@@ -60,10 +59,9 @@ type Send<Input> = (target: {
   readonly input: Input;
 }) => Promise<AtomCommandResult<unknown, unknown>>;
 
-export interface BulkSettleCommandDeps extends Pick<
-  BulkSettleCommandAdapter,
-  "readShell" | "isConnected" | "isConfigLoaded"
-> {
+export interface BulkSettleCommandDeps extends Pick<BulkSettleCommandAdapter, "readShell"> {
+  readonly isConnected: (environmentId: EnvironmentId) => boolean;
+  readonly isConfigLoaded: (environmentId: EnvironmentId) => boolean;
   readonly sendSettle: Send<{ readonly threadId: ThreadId }>;
   readonly sendUnsettle: Send<{
     readonly threadId: ThreadId;
@@ -90,13 +88,12 @@ export function createBulkSettleCommandAdapter(
   const send = async (command: () => ReturnType<Send<never>>): Promise<string | null> => {
     const settled = await settlePromise(command);
     const result = settled._tag === "Success" ? settled.value : settled;
+    if (isAtomCommandInterrupted(result)) return "The connection dropped before it answered";
     return result._tag === "Failure" ? deps.describeError(squashAtomCommandFailure(result)) : null;
   };
 
   return {
     readShell: deps.readShell,
-    isConnected: deps.isConnected,
-    isConfigLoaded: deps.isConfigLoaded,
     settle: async (ref) => {
       const { environmentId, threadId } = ref;
       const problem = offlineProblem(environmentId);

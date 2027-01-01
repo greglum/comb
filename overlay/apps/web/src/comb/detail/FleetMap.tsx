@@ -50,7 +50,6 @@ import type {
   CapacityOf,
   FleetMapCanvasHandle,
   FleetMapFilters,
-  FleetMapScope,
   FleetMapWorkflow,
   MapCluster,
   MapNode,
@@ -392,12 +391,16 @@ function MapStage({
   useImperativeHandle<CloseChat, CloseChat>(workflow?.closeChatRef, () =>
     liveThread === null ? null : () => flushSync(clearSelection),
   );
+  /** Gives the focus to what a narrow rail leaves in reach. */
+  const focusReachable = () => {
+    if (narrowRailCoversMap) searchRef.current?.focus({ preventScroll: true });
+    else focusMap();
+  };
   const closeSelection = () => {
     // Drop `inert` from the covered map before returning focus to it.
     if (sheetCoversMap) flushSync(clearSelection);
     else clearSelection();
-    if (narrowRailCoversMap) searchRef.current?.focus({ preventScroll: true });
-    else focusMap();
+    focusReachable();
   };
   const backToClusters = () => {
     closeSelection();
@@ -410,24 +413,19 @@ function MapStage({
     flightRef.current = "fit";
     setFleetMapView(patch);
   };
-  const clearFilters = () => {
+  /** For a button that goes away with the change, so its focus must not fall to the page. */
+  const changeFromMap = (patch: Parameters<typeof changeView>[0]) => {
     focusMap();
-    changeView({
+    changeView(patch);
+  };
+  const clearFilters = () =>
+    changeFromMap({
       range: null,
       providerKey: null,
       accountKey: null,
       modelKey: null,
       hiddenClusterIds: new Set(),
     });
-  };
-  const showScope = (next: FleetMapScope) => {
-    focusMap();
-    changeView({ scope: next });
-  };
-  const showAllClusters = () => {
-    focusMap();
-    changeView({ hiddenClusterIds: new Set() });
-  };
 
   const openRail = () => {
     if (wide) setFleetMapView({ railOpen: true });
@@ -491,8 +489,7 @@ function MapStage({
   const toggleHubFilter = () => {
     if (selected === undefined) return;
     // Without the filter an idle account can leave the map, and the button with it.
-    if (narrowRailCoversMap) searchRef.current?.focus({ preventScroll: true });
-    else focusMap();
+    focusReachable();
     if (selected.kind === "project") {
       if (hubFiltered) return changeView({ hiddenClusterIds: new Set() });
       setFleetMapClustersVisible(otherClusterIds, false);
@@ -635,9 +632,9 @@ function MapStage({
             reason={reason}
             narrowed={scope !== "all"}
             onClear={clearFilters}
-            onShowActive={() => showScope("live")}
-            onShowAll={() => showScope("all")}
-            onShowClusters={showAllClusters}
+            onShowActive={() => changeFromMap({ scope: "live" })}
+            onShowAll={() => changeFromMap({ scope: "all" })}
+            onShowClusters={() => changeFromMap({ hiddenClusterIds: new Set() })}
           />
         )}
         {dockShown ? (

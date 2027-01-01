@@ -172,6 +172,15 @@ export function HistoryExplorer({
         : previous[0] < index.min
           ? `History starts ${stamp(index.min)}, so the previous period is incomplete`
           : null;
+  const unready = loading
+    ? "Loading history…"
+    : failed
+      ? "Some history unavailable"
+      : connected === 0
+        ? "No connected environments"
+        : threads.length === 0
+          ? "No threads yet"
+          : null;
   const unit = aggregate ? mode : "threads";
   const picked = selected ? index.byKey.get(selected) : null;
   const shown = position.pane === "details" && (aggregate || !picked) ? "list" : position.pane;
@@ -251,6 +260,8 @@ export function HistoryExplorer({
     });
   };
   const pick = (t: CombThread) => {
+    // The timeline's pick can be anywhere on the map, or on another page of it.
+    if (timeline) camera.current = null;
     setPosition((v) => ({
       ...v,
       selected: t.key,
@@ -274,6 +285,8 @@ export function HistoryExplorer({
         aggregate ? (mode === "accounts" ? "Accounts" : "Projects") : "Threads",
         ...(compare ? ["Compared"] : []),
       ].join(" › ");
+  /** The timeline takes the place of the map, which starts again from the saved camera. */
+  const showMap = (timeline: boolean) => setPosition({ ...save(), pane: "map", timeline });
   const clearSelection = () => {
     focusNext.current = selected === null ? null : `thread:${selected}`;
     setPosition((v) => ({ ...v, selected: null }));
@@ -339,7 +352,7 @@ export function HistoryExplorer({
               className="hidden @[720px]/history:flex"
               value={[timeline ? "timeline" : "map"]}
               onValueChange={([v]) => {
-                if (v) setPosition({ ...position, pane: "map", timeline: v === "timeline" });
+                if (v) showMap(v === "timeline");
               }}
             >
               <Toggle value="map">Map</Toggle>
@@ -369,7 +382,7 @@ export function HistoryExplorer({
             value={[shown !== "map" ? "list" : timeline ? "timeline" : "map"]}
             onValueChange={([v]) => {
               if (v === "list") setPosition({ ...position, pane: "list" });
-              else if (v) setPosition({ ...position, pane: "map", timeline: v === "timeline" });
+              else if (v) showMap(v === "timeline");
             }}
           >
             <Toggle value="list">List</Toggle>
@@ -443,21 +456,16 @@ export function HistoryExplorer({
           </div>
           <div className="row-start-5 flex items-center gap-1 border-b border-border/50 px-3 py-1 text-xs text-muted-foreground">
             <span role="status" className="me-auto tabular-nums">
-              {loading
-                ? "Loading history…"
-                : failed
-                  ? "Some history unavailable"
-                  : !connected
-                    ? "No connected environments"
-                    : aggregate
-                      ? (total > GROUP_PAGE
-                          ? `${start + 1}–${start + groupRows.length} of ${total.toLocaleString()} ${mode} · `
-                          : "") +
-                        matches.length.toLocaleString() +
-                        " threads"
-                      : matches.length
-                        ? `${start + 1}–${start + batch.page.length} of ${matches.length.toLocaleString()}`
-                        : "No matches"}
+              {unready ??
+                (aggregate
+                  ? (total > GROUP_PAGE
+                      ? `${start + 1}–${start + groupRows.length} of ${total.toLocaleString()} ${mode} · `
+                      : "") +
+                    matches.length.toLocaleString() +
+                    " threads"
+                  : matches.length
+                    ? `${start + 1}–${start + batch.page.length} of ${matches.length.toLocaleString()}`
+                    : "No matches")}
             </span>
             {!aggregate || total > GROUP_PAGE ? (
               <>
@@ -660,15 +668,10 @@ export function HistoryExplorer({
               </>
             ) : (
               <div className="grid h-full place-items-center text-sm text-muted-foreground">
-                {loading
-                  ? "Loading history…"
-                  : failed
-                    ? "History unavailable"
-                    : !connected
-                      ? "No connected environments"
-                      : matches.length
-                        ? `These ${mode} have threads only in the previous period`
-                        : "No matching threads"}
+                {unready ??
+                  (matches.length
+                    ? `These ${mode} have threads only in the previous period`
+                    : "No matching threads")}
               </div>
             )}
           </div>

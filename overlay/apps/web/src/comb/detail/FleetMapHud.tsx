@@ -32,9 +32,9 @@ export function FleetMapFilterHud({
   shown,
   matching,
   clearable,
-  urgentCount = 0,
-  coveredRight = 0,
-  cornerFree = false,
+  urgentCount,
+  coveredRight,
+  cornerFree,
   dates,
   onNextUrgent,
   onScope,
@@ -49,18 +49,18 @@ export function FleetMapFilterHud({
   readonly matching: number;
   readonly clearable: boolean;
   /** Matching threads that wait on the user, those in hidden clusters too. */
-  readonly urgentCount?: number;
+  readonly urgentCount: number;
   /** Width on the right covered by an overlay drawer, so the bar wraps clear of it. */
-  readonly coveredRight?: number;
+  readonly coveredRight: number;
   /** No panel button sits in the top right corner. */
-  readonly cornerFree?: boolean;
+  readonly cornerFree: boolean;
   readonly dates: {
     min: number;
     max: number;
     range: DateRange | null;
     onChange: (next: DateRange | null) => void;
   };
-  readonly onNextUrgent?: () => void;
+  readonly onNextUrgent: () => void;
   readonly onScope: (scope: FleetMapScope) => void;
   readonly onMode: (mode: ClusterMode) => void;
   readonly onClear: () => void;
@@ -92,7 +92,7 @@ export function FleetMapFilterHud({
           <Toggle value="projects">Projects</Toggle>
         </ToggleGroup>
       </div>
-      {urgentCount > 0 && onNextUrgent !== undefined ? (
+      {urgentCount > 0 ? (
         <div className={cn("pointer-events-auto flex items-center", GROUP_DIVIDER)}>
           <Button
             size="sm"
@@ -163,7 +163,7 @@ export function FleetMapZoomHud({
   ref,
   zoomPct,
   tilted,
-  coveredRight = 0,
+  coveredRight,
   onZoom,
   onFit,
   onResetTilt,
@@ -173,7 +173,7 @@ export function FleetMapZoomHud({
   readonly zoomPct: number;
   readonly tilted: boolean;
   /** Width on the right covered by an overlay drawer, so the zoom buttons stay uncovered. */
-  readonly coveredRight?: number;
+  readonly coveredRight: number;
   readonly onZoom: (factor: number) => void;
   readonly onFit: () => void;
   readonly onResetTilt: () => void;
@@ -183,8 +183,8 @@ export function FleetMapZoomHud({
       ref={ref}
       role="group"
       aria-label="Zoom"
-      className="absolute right-3 bottom-3 z-10 flex items-center gap-0.5 rounded-lg border border-border/40 bg-background/90 p-1"
-      style={coveredRight > 0 ? { right: coveredRight + 12 } : undefined}
+      className="absolute bottom-3 z-10 flex items-center gap-0.5 rounded-lg border border-border/40 bg-background/90 p-1"
+      style={{ right: coveredRight + 12 }}
     >
       {tilted ? (
         <SharedTooltipTrigger

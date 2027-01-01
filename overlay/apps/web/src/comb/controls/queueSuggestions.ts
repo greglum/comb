@@ -7,6 +7,7 @@ import {
 } from "@t3tools/shared/searchRanking";
 
 import {
+  bucketByKey,
   COMB_SPANS,
   combFacetContext,
   effectiveCut,
@@ -32,6 +33,7 @@ import {
   type CombAccount,
   type CombCut,
   type CombDimension,
+  type CombFacet,
   type CombFilter,
   type CombState,
   type CombThread,
@@ -144,7 +146,7 @@ export function buildFacetIndex(
 
   const rawBuckets = new Map<
     CombDimension,
-    Map<string, { key: string; label: string; count: number; sample: CombThread; machine: string }>
+    Map<string, { label: string; count: number; environment: CombFacet; sample?: CombThread }>
   >();
   for (const dimension of dimensions) {
     rawBuckets.set(dimension, new Map());
@@ -182,11 +184,10 @@ export function buildFacetIndex(
           if (eligible) existing.count += 1;
         } else {
           bucketMap.set(key, {
-            key,
             label,
             count: eligible ? 1 : 0,
+            environment: thread.environment,
             sample: thread,
-            machine: thread.environment.label,
           });
         }
       }
@@ -200,34 +201,17 @@ export function buildFacetIndex(
     const bucketMap = rawBuckets.get(dimension)!;
     const idle =
       dimension === "account" ? accounts.filter((account) => !bucketMap.has(account.key)) : [];
-    const labelUses = new Map<string, number>();
-    for (const { label } of [...bucketMap.values(), ...idle]) {
-      labelUses.set(label, (labelUses.get(label) ?? 0) + 1);
-    }
-
-    const nameOf = (label: string, machine: string) =>
-      (labelUses.get(label) ?? 0) > 1 ? `${label} · ${machine}` : label;
-
-    const labels = new Map<string, string>(
-      idle.map(({ key, label, environment }) => [key, nameOf(label, environment.label)]),
+    const named = bucketByKey(
+      [...bucketMap, ...idle.map((account) => [account.key, { ...account, count: 0 }] as const)],
+      (bucket) => bucket.environment,
     );
-    const entries: FacetIndexEntry[] = [];
-    for (const bucket of bucketMap.values()) {
-      const disambiguated = nameOf(bucket.label, bucket.machine);
-      labels.set(bucket.key, disambiguated);
-      if (bucket.count > 0) {
-        entries.push({
-          key: bucket.key,
-          label: disambiguated,
-          searchValue: normalizeSearchText(disambiguated),
-          count: bucket.count,
-          sample: bucket.sample,
-        });
-      }
-    }
-
+    const entries = named.flatMap(([key, { label, count, sample }]): FacetIndexEntry[] =>
+      sample === undefined || count === 0
+        ? []
+        : [{ key, label, searchValue: normalizeSearchText(label), count, sample }],
+    );
     entries.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-    labelsByDimension.set(dimension, labels);
+    labelsByDimension.set(dimension, new Map(named.map(([key, { label }]) => [key, label])));
     byDimension.set(dimension, entries);
   }
 
@@ -261,6 +245,23 @@ function activeKeysByDimension(cut: CombCut): ReadonlyMap<CombDimension, Readonl
   }
   return map;
 }
+
+const facetItem = (
+  dimension: CombDimension,
+  category: string,
+  { key, label, count, sample }: FacetIndexEntry,
+  activeKeys: ReturnType<typeof activeKeysByDimension>,
+): SuggestionItem => ({
+  kind: "facet",
+  id: `${dimension}:${key}`,
+  category,
+  dimension,
+  key,
+  label,
+  count,
+  active: activeKeys.get(dimension)?.has(key) ?? false,
+  sample,
+});
 
 /** The names that start with the search. Looser matches would cover its results. */
 function scoreFacetPrefix(value: string, query: string): number | null {
@@ -336,17 +337,7 @@ function buildEmptySuggestions(
     ["account", "Accounts", facetIndex.accounts],
   ] as const) {
     for (const entry of entries) {
-      items.push({
-        kind: "facet",
-        id: `${dimension}:${entry.key}`,
-        category,
-        dimension,
-        key: entry.key,
-        label: entry.label,
-        count: entry.count,
-        active: activeKeys.get(dimension)?.has(entry.key) ?? false,
-        sample: entry.sample,
-      });
+      items.push(facetItem(dimension, category, entry, activeKeys));
     }
   }
 
@@ -444,19 +435,8 @@ function buildPrefixSuggestions(input: {
       }
       selected = ranked.map((entry) => entry.item);
     }
-    const dimensionActive = activeKeys.get(token.dimension);
     for (const entry of selected) {
-      items.push({
-        kind: "facet",
-        id: `${token.dimension}:${entry.key}`,
-        category,
-        dimension: token.dimension,
-        key: entry.key,
-        label: entry.label,
-        count: entry.count,
-        active: dimensionActive?.has(entry.key) ?? false,
-        sample: entry.sample,
-      });
+      items.push(facetItem(token.dimension, category, entry, activeKeys));
     }
   }
 
@@ -516,21 +496,10 @@ function buildFreeTextSuggestions(input: {
         }
       }
       if (ranked.length > 0) {
-        const dimensionActive = activeKeys.get(dimension);
         categoryBuckets.push({
           order: index,
           bestScore: ranked[0]!.score,
-          items: ranked.map(({ item }) => ({
-            kind: "facet",
-            id: `${dimension}:${item.key}`,
-            category,
-            dimension,
-            key: item.key,
-            label: item.label,
-            count: item.count,
-            active: dimensionActive?.has(item.key) ?? false,
-            sample: item.sample,
-          })),
+          items: ranked.map(({ item }) => facetItem(dimension, category, item, activeKeys)),
         });
       }
     }

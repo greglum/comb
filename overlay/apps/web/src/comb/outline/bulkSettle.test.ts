@@ -154,8 +154,6 @@ describe("frozen candidates", () => {
       candidate: candidate!,
       liveThread: thread("a"),
       shell: shell(),
-      connected: true,
-      configLoaded: true,
       inScope: true,
     };
     expect(revalidateCandidateBeforeDispatch(good)).toBe(true);
@@ -165,8 +163,6 @@ describe("frozen candidates", () => {
       { liveThread: thread("a", { activityAt: NOW + 1 }) },
       { shell: null },
       { shell: shell({ activeOrderKey: "a0" }) },
-      { connected: false },
-      { configLoaded: false },
       { inScope: false },
     ]) {
       expect(revalidateCandidateBeforeDispatch({ ...good, ...change })).toBe(false);

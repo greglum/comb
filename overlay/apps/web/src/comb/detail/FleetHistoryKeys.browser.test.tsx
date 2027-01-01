@@ -150,6 +150,24 @@ describe("History from the keyboard", () => {
     await panThenPress("Back");
     await leave();
     expect(readFleetMapView().historyPosition?.camera).toEqual(top);
+
+    await comeBack();
+    await screen.getByRole("button", { name: /^claude-1/ }).click();
+    await screen.getByRole("button", { name: /^old-0/ }).click();
+    await screen.getByRole("button", { name: "View family" }).click();
+    const pannedTo = async (press: string) => {
+      await panThenPress(press);
+      await leave();
+      const x = readFleetMapView().historyPosition!.camera!.x;
+      await comeBack();
+      return x;
+    };
+    const start = await pannedTo("Map");
+    // The pan before the timeline counts too, so this one ends two pans on.
+    await panThenPress("Timeline");
+    await screen.getByRole("button", { name: "Map", exact: true }).click();
+    const end = await pannedTo("Map");
+    expect(end - start).toBeCloseTo(2 * ((await pannedTo("Map")) - end));
   });
 
   it("clears a search before it goes back, and leaves the queue's filter alone", async () => {

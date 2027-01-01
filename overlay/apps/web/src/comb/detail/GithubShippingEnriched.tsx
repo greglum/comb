@@ -165,6 +165,18 @@ const REPO_CONTROL_CLASS =
   "flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-2 pe-1 text-start text-xs outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 const REPO_ARROW_CLASS = "flex w-6 shrink-0 items-center justify-center text-muted-foreground";
 
+/** The machine and ID of a project, for telling apart two that share a title. */
+export function ProjectPlace({ project }: { readonly project: EnvironmentProject }) {
+  return (
+    <>
+      <bdi>{useEnvironmentLabel(project.environmentId) ?? project.environmentId}</bdi>
+      {/* The end, since IDs made at about the same time can start alike. */}
+      {" · "}
+      <bdi>{project.id.slice(-8)}</bdi>
+    </>
+  );
+}
+
 function ProjectChoice({
   project,
   active,
@@ -174,7 +186,6 @@ function ProjectChoice({
   readonly active: boolean;
   readonly onChoose: () => void;
 }) {
-  const machine = useEnvironmentLabel(project.environmentId) ?? project.environmentId;
   return (
     <Button
       size="xs"
@@ -187,10 +198,7 @@ function ProjectChoice({
         {project.title}
       </span>
       <span className={cn("shrink-0 text-2xs", POPOVER_MUTED)}>
-        <bdi>{machine}</bdi>
-        {/* The end, since IDs made at about the same time can start alike. */}
-        {" · "}
-        <bdi>{project.id.slice(-8)}</bdi>
+        <ProjectPlace project={project} />
       </span>
     </Button>
   );

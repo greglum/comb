@@ -307,10 +307,8 @@ export function rowAfter(
 ): string | null {
   const next = threadAfter(from, before, now);
   if (next === null) return null;
-  const places = now.filter((row) => threadKeyOf(row) === next);
-  const parent = before[from]?.kind === "thread" ? before[from].parent : null;
-  const same = places.find((row) => row.kind === "thread" && row.parent === parent);
-  return (same ?? places[0])?.key ?? null;
+  const left = before[from];
+  return findRowKeyForThread(now, next, left?.kind === "thread" ? left.parent : null);
 }
 
 /**

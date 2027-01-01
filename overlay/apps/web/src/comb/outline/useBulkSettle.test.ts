@@ -204,12 +204,16 @@ describe("settling a batch", () => {
     expect(t.receipts()[0]!.failures).toEqual([]);
   });
 
-  it.each(["connected", "configLoaded"] as const)("sends nothing without %s", async (flag) => {
+  it.each(["connected", "configLoaded"] as const)("waits for a retry without %s", async (flag) => {
     const t = setup(["a"]);
     t.env[flag] = false;
-    expect((await t.settle())?.skippedCount).toBe(1);
-    expect(await t.adapter.settle(thread("a").ref)).toMatchObject({ ok: false });
+    const { id } = (await t.settle())!;
+    await t.controller.retryFailedSettle(id, t.context);
     expect(t.env.settles).toEqual([]);
+    expect(t.receipts()[0]).toMatchObject({ skippedCount: 0, failures: [{ title: "a" }] });
+    t.env[flag] = true;
+    await t.controller.retryFailedSettle(id, t.context);
+    expect(t.receipts()[0]).toMatchObject({ settled: [{ title: "a" }], failures: [] });
   });
 
   it("refuses a thread its undo could not fully restore", async () => {

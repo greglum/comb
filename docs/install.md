@@ -215,7 +215,7 @@ Start with `bin/comb status`. It shows versions, `Match`, `Comb source`, the bac
 | `There is no T3 Code clone` | Do step 1 of the [first run](#first-run). |
 | Comb cannot fetch the Nightly tag | The message lists the likely reasons: your `origin` is a fork without the tags, the tag is not published yet, or you are offline. |
 | `Another Comb run is busy` | Wait for it to finish, then try again. |
-| `Comb cannot add its sidebar entry`, or `This Comb may not fit T3 Code` | Your Nightly and this Comb do not fit together. Nothing was published, and the build you had stays in use. Update T3 Code if it is not the newest Nightly, run `git pull`, then `bin/comb sync`. Until there is a fix, use `View > Restore Bundled Frontend` if the old build does not work. |
+| `Comb cannot add its sidebar entry`, or `This Comb may not fit T3 Code` | Your Nightly and this Comb may be incompatible. Nothing was published, and the build you had stays in use. Update T3 Code if it is not the newest Nightly, run `git pull`, then `bin/comb sync`. If you changed Comb yourself, do not use `git pull`; follow [the steps for a new Comb version](#make-it-your-own) instead. Until there is a fix, use `View > Restore Bundled Frontend` if the old build does not work. |
 | The page is blank or stuck | Choose `View > Restore Bundled Frontend`. The desktop app owns this menu, so it still works. |
 | The GitHub cards do not show | See [If a card does not show](./github-integrations.md#if-a-card-does-not-show). |
 

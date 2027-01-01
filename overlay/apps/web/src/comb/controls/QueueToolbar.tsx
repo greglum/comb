@@ -374,6 +374,7 @@ export function QueueToolbar({
             side="bottom"
             sideOffset={4}
             padding="none"
+            aria-label="Filter suggestions"
             initialFocus={false}
             finalFocus={false}
             className="w-[max(var(--anchor-width),17rem)] max-w-[calc(100vw-1.5rem)]"
